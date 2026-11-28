@@ -1,9 +1,9 @@
-#Hier wird die Seite Journal codiert.
-"""Seite Journal: Hier hält der Winzer fest, wann er was gespritzt hat.
+# The Journal page is coded here.
+"""Journal page: the winegrower records when he sprayed what.
 
-Kommt man von der Dosierung («Ins Journal übernehmen»), sind die Felder
-schon ausgefüllt. Man prüft sie nur noch und speichert.
-Die Spritzungen werden in derselben Datenbank gespeichert wie die Parzellen.
+If you come from the Dosage page ("Add to journal"), the fields are
+already filled in. You only check them and save.
+The sprayings are stored in the same database as the vineyards.
 """
 
 import datetime
@@ -14,10 +14,10 @@ import streamlit as st
 st.title("Journal – what have I sprayed?")
 st.caption("Every spraying with date, vineyard, product and amount.")
 
-# Verbindung zur Datenbank (dieselbe wie auf der Seite Parzelle)
+# Connection to the database (the same as on the Vineyard page)
 con = sqlite3.connect("daten/spritzplaner.db")
 
-# Tabelle für die Spritzungen erstellen (nur wenn es sie noch nicht gibt)
+# Create the table for the sprayings (only if it does not exist yet)
 con.execute("""
     CREATE TABLE IF NOT EXISTS spritzungen (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -32,82 +32,82 @@ con.execute("""
     )
 """)
 
-# Parzellen holen, damit man sie im Formular auswählen kann.
-# try/except: Gibt es die Tabelle noch nicht, nehmen wir eine leere Liste.
+# Fetch the vineyards so they can be selected in the form.
+# try/except: if the table does not exist yet, we use an empty list.
 try:
-    parzellen_namen = list(pd.read_sql_query("SELECT name FROM parzellen", con)["name"])
+    vineyard_names = list(pd.read_sql_query("SELECT name FROM parzellen", con)["name"])
 except Exception:
-    parzellen_namen = []
+    vineyard_names = []
 
-# Vorschlag aus der Dosierung holen.
-# Gibt es keinen, ist «vorschlag» ein leeres Dictionary {} und die Felder bleiben leer.
-vorschlag = st.session_state.get("dosierung_vorschlag", {})
+# Fetch the proposal from the Dosage page.
+# If there is none, "proposal" is an empty dictionary {} and the fields stay empty.
+proposal = st.session_state.get("dosierung_vorschlag", {})
 
-if vorschlag:
+if proposal:
     st.info("The values from the dosage page have been filled in. Please check and save.")
 
 
-# Formular: neue Spritzung erfassen
+# Form: record a new spraying
 st.subheader("Record spraying")
 
-with st.form("neue_spritzung", border=True):
-    links, rechts = st.columns(2)   # Formular in zwei Spalten
+with st.form("new_spraying", border=True):
+    left, right = st.columns(2)   # form in two columns
 
-    # Startwert: der Spritztag aus der Dosierung, sonst das Datum aus der Seitenleiste
-    heute = st.session_state.get("heute", datetime.date.today())
-    datum = links.date_input("Date", value=vorschlag.get("datum", heute), format="DD.MM.YYYY")
+    # Start value: the spray date from the Dosage page, otherwise the date from the sidebar
+    today = st.session_state.get("heute", datetime.date.today())
+    spray_date = left.date_input("Date", value=proposal.get("datum", today), format="DD.MM.YYYY")
 
-    # Parzelle: Liste der gespeicherten Parzellen. Die Parzelle aus der
-    # Dosierung ist vorausgewählt, falls es sie gibt.
-    if parzellen_namen:
-        if vorschlag.get("parzelle") in parzellen_namen:
-            start = parzellen_namen.index(vorschlag["parzelle"])
+    # Vineyard: list of the saved vineyards. The vineyard from the
+    # Dosage page is preselected, if it exists.
+    if vineyard_names:
+        if proposal.get("parzelle") in vineyard_names:
+            start_index = vineyard_names.index(proposal["parzelle"])
         else:
-            start = 0
-        parzelle = rechts.selectbox("Vineyard", parzellen_namen, index=start)
+            start_index = 0
+        vineyard = right.selectbox("Vineyard", vineyard_names, index=start_index)
     else:
-        parzelle = rechts.text_input("Vineyard", placeholder="e.g. Sunny Slope")
+        vineyard = right.text_input("Vineyard", placeholder="e.g. Sunny Slope")
 
-    # vorschlag.get("mittel", "") heisst: den Wert aus der Dosierung nehmen,
-    # und wenn es keinen gibt, ein leeres Feld zeigen.
-    mittel = links.text_input("Product", value=vorschlag.get("mittel", ""))
-    stadium = rechts.text_input("Vine stage", value=vorschlag.get("stadium", ""))
-    wasser = links.number_input("Water (l/ha)", min_value=0, value=int(vorschlag.get("wasser_pro_ha", 0)))
-    menge = rechts.number_input("Total amount of product", min_value=0.0, value=float(vorschlag.get("menge", 0.0)))
-    einheit = links.selectbox("Unit", ["kg", "l"], index=["kg", "l"].index(vorschlag.get("einheit", "kg")))
-    notiz = rechts.text_input("Note", placeholder="e.g. light wind, everything sprayed")
+    # proposal.get("mittel", "") means: take the value from the Dosage page,
+    # and if there is none, show an empty field.
+    product = left.text_input("Product", value=proposal.get("mittel", ""))
+    stage = right.text_input("Vine stage", value=proposal.get("stadium", ""))
+    water = left.number_input("Water (l/ha)", min_value=0, value=int(proposal.get("wasser_pro_ha", 0)))
+    amount = right.number_input("Total amount of product", min_value=0.0, value=float(proposal.get("menge", 0.0)))
+    unit = left.selectbox("Unit", ["kg", "l"], index=["kg", "l"].index(proposal.get("einheit", "kg")))
+    note = right.text_input("Note", placeholder="e.g. light wind, everything sprayed")
 
-    gespeichert = st.form_submit_button("Save spraying", type="primary")
+    saved = st.form_submit_button("Save spraying", type="primary")
 
 
-# Nur wenn auf den Button geklickt wurde
-if gespeichert:
-    if parzelle == "" or mittel == "" or menge == 0:
+# Only if the button was clicked
+if saved:
+    if vineyard == "" or product == "" or amount == 0:
         st.error("Please enter at least vineyard, product and amount.")
     else:
         con.execute(
             "INSERT INTO spritzungen (datum, parzelle, mittel, stadium, wasser_l_ha, menge, einheit, notiz) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (str(datum), parzelle, mittel, stadium, wasser, menge, einheit, notiz),
+            (str(spray_date), vineyard, product, stage, water, amount, unit, note),
         )
-        con.commit()    # wirklich speichern
-        # Den Vorschlag löschen, damit er beim nächsten Mal nicht wieder erscheint
+        con.commit()    # really save
+        # Delete the proposal so that it does not appear again next time
         st.session_state.pop("dosierung_vorschlag", None)
-        st.rerun()      # Seite neu laden, damit die Spritzung in der Tabelle erscheint
+        st.rerun()      # reload the page so the spraying appears in the table
 
 
-# Alle Spritzungen aus der Datenbank holen, die neuste zuoberst
-spritzungen = pd.read_sql_query("SELECT * FROM spritzungen ORDER BY datum DESC", con)
+# Fetch all sprayings from the database, newest first
+sprayings = pd.read_sql_query("SELECT * FROM spritzungen ORDER BY datum DESC", con)
 
 st.subheader("All sprayings")
 
-if spritzungen.empty:
+if sprayings.empty:
     st.info("There are no sprayings yet. Record your first one above.")
 else:
     st.dataframe(
-        spritzungen[["datum", "parzelle", "mittel", "stadium", "wasser_l_ha", "menge", "einheit", "notiz"]],
-        hide_index=True,                                         # Zeilennummern ausblenden
-        column_config={                                          # schönere Spaltentitel
+        sprayings[["datum", "parzelle", "mittel", "stadium", "wasser_l_ha", "menge", "einheit", "notiz"]],
+        hide_index=True,                                         # hide row numbers
+        column_config={                                          # nicer column titles
             "datum": "Date",
             "parzelle": "Vineyard",
             "mittel": "Product",
@@ -119,15 +119,15 @@ else:
         },
     )
 
-    # Eine Spritzung löschen (aufklappbar, damit man nicht aus Versehen löscht)
+    # Delete a spraying (collapsible, so you do not delete by accident)
     with st.expander("Delete spraying"):
-        # Jede Spritzung als lesbarer Text, z. B. "2026-05-17 · Sonnenhalde · Folpet 80 WG"
-        texte = spritzungen["datum"] + " · " + spritzungen["parzelle"] + " · " + spritzungen["mittel"]
-        auswahl = st.selectbox("Which spraying?", texte)
+        # Each spraying as readable text, e.g. "2026-05-17 · Sunny Slope · Folpet 80 WG"
+        labels = sprayings["datum"] + " · " + sprayings["parzelle"] + " · " + sprayings["mittel"]
+        choice = st.selectbox("Which spraying?", labels)
         if st.button("Delete"):
-            # Die id der gewählten Zeile suchen und diese Zeile löschen
-            id_loeschen = int(spritzungen[texte == auswahl]["id"].iloc[0])
-            con.execute("DELETE FROM spritzungen WHERE id = ?", (id_loeschen,))
+            # Find the id of the selected row and delete that row
+            id_to_delete = int(sprayings[labels == choice]["id"].iloc[0])
+            con.execute("DELETE FROM spritzungen WHERE id = ?", (id_to_delete,))
             con.commit()
             st.rerun()
 
