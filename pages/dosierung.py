@@ -1,10 +1,10 @@
-#Hier wird die Seite Dosierung codiert.
-"""Dosierung: Rechnet aus Rebstadium, Parzelle und Gerät ein Tankrezept für Folpet aus.
+# The Dosage page is coded here.
+"""Dosage: calculates a tank recipe for Folpet from vine stage, vineyard and sprayer.
 
-Die Fläche kann aus den gespeicherten Parzellen (Seite Parzelle) übernommen
-oder als Notfall von Hand eingegeben werden.
-Quelle der Zahlen: Agroscope Transfer Nr. 626, Pflanzenschutzmittelliste
-für den Rebbau 2026, Mittel gegen Falschen Mehltau.
+The area can be taken from the saved vineyards (Vineyard page)
+or, in an emergency, entered by hand.
+Source of the numbers: Agroscope Transfer No. 626, list of plant protection
+products for viticulture 2026, products against downy mildew.
 """
 
 import datetime
@@ -14,9 +14,9 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-# Rebstadien und ihre Basisbrühmenge in Liter pro Hektare.
-# Je mehr Blätter die Rebe hat, desto grösser ist die Basisbrühmenge.
-STADIEN = {
+# Vine stages and their base spray volume in litres per hectare.
+# The more leaves the vine has, the larger the base spray volume.
+STAGES = {
     "3–5 leaves": 600,
     "1st pre-bloom": 800,
     "2nd pre-bloom": 1000,
@@ -25,163 +25,163 @@ STADIEN = {
     "Grape zone only": 1200,
 }
 
-# Wir verwenden nur ein Mittel: Folpet 80 WG.
-# Es ist laut Agroscope in allen Stadien erlaubt und nicht hitzeempfindlich.
-MITTEL = "Folpet 80 WG"
-KONZENTRATION = 0.125   # Konzentration in Prozent
-EINHEIT = "kg"          # Folpet 80 WG ist ein Granulat und wird abgewogen
+# We only use one product: Folpet 80 WG.
+# According to Agroscope it is allowed in all stages and is not heat-sensitive.
+PRODUCT = "Folpet 80 WG"
+CONCENTRATION = 0.125   # concentration in percent
+UNIT = "kg"             # Folpet 80 WG is a granulate and is weighed
 
 
-# Titel und Untertitel
+# Title and subtitle
 st.title("Dosage – how much product and water do I need?")
-st.caption(f"A tank recipe for {MITTEL} is calculated from the vine stage, vineyard and sprayer.")
+st.caption(f"A tank recipe for {PRODUCT} is calculated from the vine stage, vineyard and sprayer.")
 
-# Parzellen aus der Datenbank holen (dieselbe Datenbank wie auf der Seite Parzelle).
-# try/except: Gibt es die Tabelle noch nicht, stürzt die Seite nicht ab,
-# sondern arbeitet einfach mit einer leeren Tabelle weiter.
+# Fetch vineyards from the database (same database as on the Vineyard page).
+# try/except: if the table does not exist yet, the page does not crash
+# but simply continues with an empty table.
 con = sqlite3.connect("daten/spritzplaner.db")
 try:
-    parzellen = pd.read_sql_query("SELECT name, flaeche_ha FROM parzellen", con)
+    vineyards = pd.read_sql_query("SELECT name, flaeche_ha FROM parzellen", con)
 except Exception:
-    parzellen = pd.DataFrame(columns=["name", "flaeche_ha"])
+    vineyards = pd.DataFrame(columns=["name", "flaeche_ha"])
 
-# Die Seite wird in zwei Spalten geteilt: links Eingaben, rechts Resultat.
-links, rechts = st.columns(2, gap="large")
+# The page is split into two columns: inputs on the left, result on the right.
+left, right = st.columns(2, gap="large")
 
-with links:
+with left:
     st.subheader("Inputs")
 
-    # Parzelle: Normalerweise wählt man eine gespeicherte Parzelle aus.
-    # Mit dem Häkchen «Manuell ausfüllen» gibt man die Fläche selbst ein (Notfall).
-    if parzellen.empty:
-        # Gibt es noch keine Parzellen, geht nur die Eingabe von Hand.
-        manuell = True
+    # Vineyard: normally you pick a saved vineyard.
+    # With the checkbox "Enter manually" you type in the area yourself (emergency).
+    if vineyards.empty:
+        # If there are no vineyards yet, only manual entry is possible.
+        manual = True
         st.caption("No vineyards saved yet. Please enter the area manually.")
     else:
-        manuell = st.checkbox("Enter manually")
+        manual = st.checkbox("Enter manually")
 
-    if manuell:
-        parzelle = ""   # keine Parzelle gewählt
-        flaeche = st.number_input("Area (ha)", min_value=0.01, value=0.8, step=0.1)
+    if manual:
+        vineyard = ""   # no vineyard selected
+        area = st.number_input("Area (ha)", min_value=0.01, value=0.8, step=0.1)
     else:
-        parzelle = st.selectbox("Vineyard", list(parzellen["name"]))
-        # Die Zeile der gewählten Parzelle suchen und die Fläche daraus lesen.
-        zeile = parzellen[parzellen["name"] == parzelle].iloc[0]
-        flaeche = float(zeile["flaeche_ha"])
+        vineyard = st.selectbox("Vineyard", list(vineyards["name"]))
+        # Find the row of the selected vineyard and read the area from it.
+        row = vineyards[vineyards["name"] == vineyard].iloc[0]
+        area = float(row["flaeche_ha"])
 
-    # Spritztag: wird ins Journal übernommen.
-    # Startwert ist das Datum links in der Seitenleiste («Heute ist der»), das für alle Seiten gilt.
-    spritztag = st.date_input("Planned spray date", value=st.session_state.get("heute", datetime.date.today()),
-                              format="DD.MM.YYYY")
+    # Spray date: is passed on to the journal.
+    # The start value is the date in the sidebar on the left ("Today is"), which applies to all pages.
+    spray_date = st.date_input("Planned spray date", value=st.session_state.get("heute", datetime.date.today()),
+                               format="DD.MM.YYYY")
 
-    # Rebstadium: Der Winzer muss es selbst wählen. index=None: Das Feld ist am Anfang leer,
-    # damit nicht aus Versehen ein falsches Stadium (und damit eine falsche Menge) stehen bleibt.
-    stadium = st.selectbox("Vine stage", list(STADIEN.keys()), index=None, placeholder="Please select")
+    # Vine stage: the winegrower has to choose it. index=None: the field starts empty,
+    # so that a wrong stage (and therefore a wrong amount) is not left selected by accident.
+    stage = st.selectbox("Vine stage", list(STAGES.keys()), index=None, placeholder="Please select")
 
-    # Zahlenfelder: min_value = kleinster Wert, value = Startwert
-    wasser_pro_ha = st.number_input("How many litres does your sprayer apply per hectare?",
-                                    min_value=50, value=300, step=25)
+    # Number fields: min_value = smallest value, value = start value
+    water_per_ha = st.number_input("How many litres does your sprayer apply per hectare?",
+                                   min_value=50, value=300, step=25)
     tank = st.number_input("Tank size (l)", min_value=20, value=200, step=10)
 
 
-# Diagramm: Menge pro ha für jedes Stadium. Es hängt nicht vom gewählten Stadium ab,
-# darum steht es vor dem Stopp und ist immer sichtbar (auf der Seite erscheint es unter den Spalten).
-st.subheader(f"{MITTEL}: amount per ha by stage")
+# Chart: amount per ha for each stage. It does not depend on the selected stage,
+# so it comes before the stop and is always visible (on the page it appears below the columns).
+st.subheader(f"{PRODUCT}: amount per ha by stage")
 
-# Zwei leere Listen: eine für die Namen, eine für die Mengen.
-stadien_namen = []
-mengen = []
-for name in STADIEN:
-    stadien_namen.append(name)
-    mengen.append(KONZENTRATION / 100 * STADIEN[name])
+# Two empty lists: one for the names, one for the amounts.
+stage_names = []
+amounts = []
+for name in STAGES:
+    stage_names.append(name)
+    amounts.append(CONCENTRATION / 100 * STAGES[name])
 
-# Aus den zwei Listen eine Tabelle machen (Altair braucht eine Tabelle)
-tabelle = pd.DataFrame({"Stadium": stadien_namen, "Menge": mengen})
+# Turn the two lists into a table (Altair needs a table)
+table = pd.DataFrame({"Stage": stage_names, "Amount": amounts})
 
-# Säulen: x = Stadium, y = Menge. Die y-Achse geht fest von 0 bis etwas über
-# die grösste Menge (× 1.2), damit nichts ins Minus geht und oben Platz für die Zahlen bleibt.
-balken = alt.Chart(tabelle).mark_bar(color="#7B1E3A", cornerRadiusTopLeft=6, cornerRadiusTopRight=6).encode(
-    x=alt.X("Stadium:N", sort=None, title=None, axis=alt.Axis(labelAngle=0)),   # Namen waagrecht
-    y=alt.Y("Menge:Q", title=f"{EINHEIT} per ha", scale=alt.Scale(domain=[0, max(mengen) * 1.2])),
-    tooltip=[alt.Tooltip("Stadium:N", title="Stage"), alt.Tooltip("Menge:Q", title=f"{EINHEIT} per ha", format=".2f")],
+# Bars: x = stage, y = amount. The y-axis runs from 0 to a bit above
+# the largest amount (× 1.2), so nothing goes negative and there is room for the numbers on top.
+bars = alt.Chart(table).mark_bar(color="#7B1E3A", cornerRadiusTopLeft=6, cornerRadiusTopRight=6).encode(
+    x=alt.X("Stage:N", sort=None, title=None, axis=alt.Axis(labelAngle=0)),   # names horizontal
+    y=alt.Y("Amount:Q", title=f"{UNIT} per ha", scale=alt.Scale(domain=[0, max(amounts) * 1.2])),
+    tooltip=[alt.Tooltip("Stage:N", title="Stage"), alt.Tooltip("Amount:Q", title=f"{UNIT} per ha", format=".2f")],
 )
 
-# Die Zahl direkt über jede Säule schreiben (z. B. «1.50»)
-zahlen = alt.Chart(tabelle).mark_text(dy=-10, fontWeight="bold", color="#7B1E3A").encode(
-    x=alt.X("Stadium:N", sort=None),
-    y="Menge:Q",
-    text=alt.Text("Menge:Q", format=".2f"),
+# Write the number directly above each bar (e.g. "1.50")
+labels = alt.Chart(table).mark_text(dy=-10, fontWeight="bold", color="#7B1E3A").encode(
+    x=alt.X("Stage:N", sort=None),
+    y="Amount:Q",
+    text=alt.Text("Amount:Q", format=".2f"),
 )
 
-# Säulen und Zahlen übereinanderlegen und anzeigen
-st.altair_chart((balken + zahlen).properties(height=320), width="stretch")
+# Layer bars and numbers on top of each other and display them
+st.altair_chart((bars + labels).properties(height=320), width="stretch")
 
 st.divider()
 st.caption("Source: Agroscope, list of plant protection products for viticulture 2026. "
            "Always follow the product label. The app is a decision aid.")
 
 
-# Ohne Stadium kann nicht gerechnet werden: Hinweis zeigen und hier aufhören
-if stadium is None:
-    rechts.info("Please select the vine stage on the left first.")
+# Without a stage we cannot calculate: show a hint and stop here
+if stage is None:
+    right.info("Please select the vine stage on the left first.")
     st.stop()
 
-# Die Basisbrühmenge zum gewählten Stadium holen
-basis = STADIEN[stadium]
+# Get the base spray volume for the selected stage
+base_volume = STAGES[stage]
 
-# Formel 1: Mittel pro Hektare
-mittel_pro_ha = KONZENTRATION / 100 * basis
+# Formula 1: product per hectare
+product_per_ha = CONCENTRATION / 100 * base_volume
 
-# Formel 2: Mittel für die ganze Parzelle
-mittel_total = mittel_pro_ha * flaeche
+# Formula 2: product for the whole vineyard
+product_total = product_per_ha * area
 
-# Formel 3: Wasser für die ganze Parzelle
-# round(..., 1): auf 0,1 Liter runden, sonst rechnet der Computer z. B. 200,00000001 l
-wasser_total = round(wasser_pro_ha * flaeche, 1)
+# Formula 3: water for the whole vineyard
+# round(..., 1): round to 0.1 litres, otherwise the computer calculates e.g. 200.00000001 l
+water_total = round(water_per_ha * area, 1)
 
-# Formel 4: Wie oft muss der Tank gefüllt werden? math.ceil rundet auf.
-tankfuellungen = math.ceil(wasser_total / tank)
+# Formula 4: how often does the tank have to be filled? math.ceil rounds up.
+tank_fills = math.ceil(water_total / tank)
 
-# Formel 5: Wasser und Mittel für jede einzelne Füllung.
-# Jede Füllung ist voll, nur die letzte bekommt den Rest.
-fuellungen = []
-rest_wasser = wasser_total
-for nummer in range(1, tankfuellungen + 1):
-    wasser = min(tank, rest_wasser)                    # voller Tank oder der Rest
-    mittel = mittel_pro_ha * wasser / wasser_pro_ha    # Mittel passend zu diesem Wasser
-    fuellungen.append((nummer, wasser, mittel))
-    rest_wasser = rest_wasser - wasser
+# Formula 5: water and product for each individual fill.
+# Every fill is full, only the last one gets the remainder.
+fills = []
+remaining_water = water_total
+for number in range(1, tank_fills + 1):
+    water = min(tank, remaining_water)                  # full tank or the remainder
+    product = product_per_ha * water / water_per_ha     # product matching this water
+    fills.append((number, water, product))
+    remaining_water = remaining_water - water
 
 
-with rechts:
-    # Einzahl oder Mehrzahl: «1 Tankfüllung» oder «2 Tankfüllungen»
-    if tankfuellungen == 1:
-        titel = "1 tank fill"
+with right:
+    # Singular or plural: "1 tank fill" or "2 tank fills"
+    if tank_fills == 1:
+        title = "1 tank fill"
     else:
-        titel = f"{tankfuellungen} tank fills"
+        title = f"{tank_fills} tank fills"
 
-    # Jede Füllung als eigene Zeile in der weinroten Box
-    zeilen = ""
-    for nummer, wasser, mittel in fuellungen:
-        zeilen += f"<b>Fill {nummer}:</b> {wasser:.0f} l water + {mittel:.2f} {EINHEIT} {MITTEL}<br>"
+    # Each fill as its own line in the wine-red box
+    lines = ""
+    for number, water, product in fills:
+        lines += f"<b>Fill {number}:</b> {water:.0f} l water + {product:.2f} {UNIT} {PRODUCT}<br>"
 
-    # Weinrote Box wie auf der Startseite (HTML mit f-String)
+    # Wine-red box as on the start page (HTML with f-string)
     st.markdown(f"""
 <div style="background-color:#7B1E3A; color:white; padding:24px 32px; border-radius:20px;">
-<p style="margin:0; letter-spacing:2px; color:#F3D9DF;">TANK RECIPE · {MITTEL}</p>
-<h2 style="color:white;">{titel}</h2>
+<p style="margin:0; letter-spacing:2px; color:#F3D9DF;">TANK RECIPE · {PRODUCT}</p>
+<h2 style="color:white;">{title}</h2>
 <p style="font-size:18px; margin:0 0 12px 0;">
-{zeilen}
+{lines}
 </p>
 <p style="margin:0; color:#F3D9DF;">
-Total: {mittel_total:.2f} {EINHEIT} {MITTEL} in {wasser_total:.0f} l water
+Total: {product_total:.2f} {UNIT} {PRODUCT} in {water_total:.0f} l water
 </p>
 </div>
 """, unsafe_allow_html=True)
 
-    st.write("")  # etwas Abstand
+    st.write("")  # some spacing
 
-    # Die Formeln zum Aufklappen, direkt unter dem Tankrezept
+    # The formulas in a collapsible section, directly below the tank recipe
     with st.expander("How it is calculated"):
         st.markdown("""
 1. Product per ha = concentration ÷ 100 × basic spray volume
@@ -191,17 +191,17 @@ Total: {mittel_total:.2f} {EINHEIT} {MITTEL} in {wasser_total:.0f} l water
 5. Product per fill = product per ha × water in this fill ÷ water per ha
 """)
 
-    # Button: Werte für das Journal merken.
-    # st.session_state ist ein Speicher, den alle Seiten lesen können.
+    # Button: remember the values for the journal.
+    # st.session_state is a storage that all pages can read.
     if st.button("Add to journal"):
         st.session_state["dosierung_vorschlag"] = {
-            "datum": spritztag,
-            "parzelle": parzelle,
-            "stadium": stadium,
-            "mittel": MITTEL,
-            "flaeche": flaeche,
-            "wasser_pro_ha": wasser_pro_ha,
-            "menge": round(mittel_total, 2),
-            "einheit": EINHEIT,
+            "datum": spray_date,
+            "parzelle": vineyard,
+            "stadium": stage,
+            "mittel": PRODUCT,
+            "flaeche": area,
+            "wasser_pro_ha": water_per_ha,
+            "menge": round(product_total, 2),
+            "einheit": UNIT,
         }
-        st.switch_page("pages/journal.py")   # direkt zum Journal wechseln
+        st.switch_page("pages/journal.py")   # switch directly to the journal
