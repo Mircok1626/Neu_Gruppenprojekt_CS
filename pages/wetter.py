@@ -1,204 +1,204 @@
-"""Seite Wetter: Warum warnt die App?
+"""Weather page: why does the app warn?
 
-Zeigt Temperatur, Regen, Gradstunden bei Blattnässe und ob die Sporen keimbereit sind.
-Seit dem 1.1. kommen die Werte gemessen von Agrometeo (mit echter Blattnässe), aber nur
-bis zum letzten Tag, für den es Agrometeo-Daten gibt. Fehlen Tage bis «heute» (Datum links
-in der Seitenleiste), kommen diese von Open-Meteo (geschätzt). Nach heute folgt die Prognose
-von Open-Meteo. Für alle Open-Meteo-Tage sagt das Modell (gemeinsam.py) die Infektionen voraus.
+Shows temperature, rain, degree hours with leaf wetness and whether the spores are ready to germinate.
+Since 1 January the values come measured from Agrometeo (with real leaf wetness), but only
+up to the last day for which there is Agrometeo data. If days are missing up to "today" (date on the left
+in the sidebar), they come from Open-Meteo (estimated). After today the forecast from
+Open-Meteo follows. For all Open-Meteo days the model (gemeinsam.py) predicts the infections.
 """
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
-import gemeinsam as g   # gemeinsame Daten und Funktionen (Datum, Agrometeo, Modell, Saison)
+import gemeinsam as g   # shared data and functions (date, Agrometeo, model, season)
 
-WEINROT = "#7B1E3A"
-BLAU = "#5B8DBE"
-GRAU_PUNKT = "#8A8A8A"
-PROGNOSE_FLAECHE = "#F1E8E0"
-GESCHAETZT_FLAECHE = "#E8EDF3"   # Tage ohne Agrometeo-Daten vor heute (von Open-Meteo geschätzt)
+WINE_RED = "#7B1E3A"
+BLUE = "#5B8DBE"
+GREY_DOT = "#8A8A8A"
+FORECAST_AREA = "#F1E8E0"
+ESTIMATED_AREA = "#E8EDF3"   # days without Agrometeo data before today (estimated by Open-Meteo)
 
 
-def zeige_titel(jahr):
-    """Zeigt Titel und Untertitel, gleich wie auf den anderen Seiten."""
+def show_title(year):
+    """Shows title and subtitle, the same as on the other pages."""
     st.title("Weather – why does the app warn?")
-    st.caption(f"Zizers Halde · Season {jahr}: temperature, precipitation, leaf wetness and infections at a glance.")
+    st.caption(f"Zizers Halde · Season {year}: temperature, precipitation, leaf wetness and infections at a glance.")
 
 
-def legende(eintraege):
-    """Zeigt eine Legende als Zeile mit kleinen Symbolen (eintraege: Liste von (Symbol-HTML, Text))."""
-    teile = [f"<span style='margin-left:16px; white-space:nowrap;'>{symbol} {text}</span>"
-             for symbol, text in eintraege]
+def legend(entries):
+    """Shows a legend as a row with small symbols (entries: list of (symbol HTML, text))."""
+    parts = [f"<span style='margin-left:16px; white-space:nowrap;'>{symbol} {text}</span>"
+             for symbol, text in entries]
     st.markdown("<div style='text-align:right; font-size:13px; margin-bottom:4px;'>"
-                + "".join(teile) + "</div>", unsafe_allow_html=True)
+                + "".join(parts) + "</div>", unsafe_allow_html=True)
 
 
-def symbol_linie(farbe):
-    return f"<span style='display:inline-block; width:18px; height:3px; background:{farbe}; vertical-align:middle;'></span>"
+def symbol_line(colour):
+    return f"<span style='display:inline-block; width:18px; height:3px; background:{colour}; vertical-align:middle;'></span>"
 
 
-def symbol_kasten(farbe, rand="none"):
-    return (f"<span style='display:inline-block; width:12px; height:12px; background:{farbe}; "
-            f"border:{rand}; border-radius:2px; vertical-align:middle;'></span>")
+def symbol_box(colour, border="none"):
+    return (f"<span style='display:inline-block; width:12px; height:12px; background:{colour}; "
+            f"border:{border}; border-radius:2px; vertical-align:middle;'></span>")
 
 
-def symbol_punkt(farbe):
-    return (f"<span style='display:inline-block; width:11px; height:11px; background:{farbe}; "
+def symbol_dot(colour):
+    return (f"<span style='display:inline-block; width:11px; height:11px; background:{colour}; "
             f"border-radius:50%; vertical-align:middle;'></span>")
 
 
-def prognose_flaeche(df, heute):
-    """Hellbraune Fläche über der Prognose (alles nach heute)."""
-    bereich = pd.DataFrame({"von": [heute], "bis": [df["datum"].max() + pd.Timedelta(days=1)]})
-    return alt.Chart(bereich).mark_rect(color=PROGNOSE_FLAECHE).encode(x="von:T", x2="bis:T")
+def forecast_area(df, today):
+    """Light brown area over the forecast (everything after today)."""
+    span = pd.DataFrame({"start": [today], "end": [df["datum"].max() + pd.Timedelta(days=1)]})
+    return alt.Chart(span).mark_rect(color=FORECAST_AREA).encode(x="start:T", x2="end:T")
 
 
-def geschaetzt_flaeche(df, letzter_messtag, heute):
-    """Hellblaue Fläche über den Tagen ohne Agrometeo-Daten (nach dem letzten Messtag bis heute)."""
-    von = max(letzter_messtag + pd.Timedelta(days=1), df["datum"].min())
-    bereich = pd.DataFrame({"von": [von], "bis": [heute]})
-    return alt.Chart(bereich).mark_rect(color=GESCHAETZT_FLAECHE).encode(x="von:T", x2="bis:T")
+def estimated_area(df, last_measured_day, today):
+    """Light blue area over the days without Agrometeo data (after the last measured day until today)."""
+    start = max(last_measured_day + pd.Timedelta(days=1), df["datum"].min())
+    span = pd.DataFrame({"start": [start], "end": [today]})
+    return alt.Chart(span).mark_rect(color=ESTIMATED_AREA).encode(x="start:T", x2="end:T")
 
 
-def heute_linie(heute):
-    """Gestrichelte senkrechte Linie bei heute."""
-    return alt.Chart(pd.DataFrame({"heute": [heute]})).mark_rule(
-        color="#333333", strokeDash=[4, 4]).encode(x="heute:T")
+def today_line(today):
+    """Dashed vertical line at today."""
+    return alt.Chart(pd.DataFrame({"today": [today]})).mark_rule(
+        color="#333333", strokeDash=[4, 4]).encode(x="today:T")
 
 
-def zoom_waagrecht():
-    """Erlaubt Reinzoomen (Mausrad) und Verschieben (ziehen), aber nur entlang der Zeitachse.
+def zoom_horizontal():
+    """Allows zooming in (mouse wheel) and panning (dragging), but only along the time axis.
 
-    encodings=["x"]: Nur die Datumsachse bewegt sich. Die Achsen für Temperatur, Regen
-    und Gradstunden bleiben fest, darum kann nichts ins Minus rutschen.
-    Doppelklick ins Diagramm setzt den Zoom wieder zurück.
+    encodings=["x"]: only the date axis moves. The axes for temperature, rain
+    and degree hours stay fixed, so nothing can slip into the negative.
+    A double-click in the chart resets the zoom.
     """
     return alt.selection_interval(bind="scales", encodings=["x"])
 
 
-def zeige_kombi_diagramm(df, heute, letzter_messtag):
-    """Diagramm 1: Temperatur (Linie), Regen (Balken) und Infektionen (Punkte)."""
-    # Gibt es vor heute Tage ohne Agrometeo-Daten? (NaT heisst: gar keine Agrometeo-Daten)
-    keine_messung = pd.isna(letzter_messtag)
-    luecke = keine_messung or letzter_messtag < heute
-    if keine_messung:
-        letzter_messtag = df["datum"].min() - pd.Timedelta(days=1)
+def show_combo_chart(df, today, last_measured_day):
+    """Chart 1: temperature (line), rain (bars) and infections (dots)."""
+    # Are there days before today without Agrometeo data? (NaT means: no Agrometeo data at all)
+    no_measurement = pd.isna(last_measured_day)
+    gap = no_measurement or last_measured_day < today
+    if no_measurement:
+        last_measured_day = df["datum"].min() - pd.Timedelta(days=1)
 
     with st.container(border=True):
         st.subheader("Temperature, rain and infections")
-        eintraege = [
-            (symbol_linie(WEINROT), "Daily mean °C"),
-            (symbol_kasten(BLAU), "Rain mm"),
-            (symbol_punkt(WEINROT), "Infection"),
-            (symbol_punkt(GRAU_PUNKT), "Infection weather, but spores not yet ready to germinate"),
+        entries = [
+            (symbol_line(WINE_RED), "Daily mean °C"),
+            (symbol_box(BLUE), "Rain mm"),
+            (symbol_dot(WINE_RED), "Infection"),
+            (symbol_dot(GREY_DOT), "Infection weather, but spores not yet ready to germinate"),
         ]
-        if luecke:
-            eintraege.append((symbol_kasten(GESCHAETZT_FLAECHE, "1px solid #C8D2DE"), "Estimated (no Agrometeo data)"))
-        eintraege.append((symbol_kasten(PROGNOSE_FLAECHE, "1px solid #D8C8B8"), "Forecast"))
-        legende(eintraege)
+        if gap:
+            entries.append((symbol_box(ESTIMATED_AREA, "1px solid #C8D2DE"), "Estimated (no Agrometeo data)"))
+        entries.append((symbol_box(FORECAST_AREA, "1px solid #D8C8B8"), "Forecast"))
+        legend(entries)
 
-        achse = alt.X("datum:T", title=None, axis=alt.Axis(format="%d.%m."))
-        basis = alt.Chart(df).encode(x=achse)
+        x_axis = alt.X("datum:T", title=None, axis=alt.Axis(format="%d.%m."))
+        base = alt.Chart(df).encode(x=x_axis)
         info = [alt.Tooltip("datum:T", title="Date", format="%d.%m.%Y"),
                 alt.Tooltip("temp_mittel:Q", title="Daily mean °C", format=".1f"),
                 alt.Tooltip("niederschlag_mm:Q", title="Rain mm", format=".1f"),
                 alt.Tooltip("quelle:N", title="Source")]
 
-        regen = basis.mark_bar(color=BLAU, opacity=0.8).encode(
+        rain = base.mark_bar(color=BLUE, opacity=0.8).encode(
             y=alt.Y("niederschlag_mm:Q", title="Rain (mm)", axis=alt.Axis(orient="right")), tooltip=info)
-        temperatur = basis.mark_line(color=WEINROT, strokeWidth=2.5).encode(
+        temperature = base.mark_line(color=WINE_RED, strokeWidth=2.5).encode(
             y=alt.Y("temp_mittel:Q", title="Temperature (°C)", axis=alt.Axis(orient="left")), tooltip=info
-        ).add_params(zoom_waagrecht())   # Zoom gilt für alle Teile, weil sie dieselbe Datumsachse teilen
+        ).add_params(zoom_horizontal())   # zoom applies to all parts, because they share the same date axis
 
-        # Punkte oben im Diagramm: Infektion (weinrot) oder Infektionswetter vor der Keimbereitschaft (grau)
-        punkte_daten = df[df["infektion"] | df["vor_keimbereit"]].copy()
-        punkte_daten["art"] = punkte_daten["infektion"].map({True: "Infection", False: "not yet ready to germinate"})
-        punkte = alt.Chart(punkte_daten).mark_circle(size=120, opacity=1).encode(
-            x=achse, y=alt.value(12),
-            color=alt.Color("art:N", scale=alt.Scale(domain=["Infection", "not yet ready to germinate"],
-                                                     range=[WEINROT, GRAU_PUNKT]), legend=None),
+        # Dots at the top of the chart: infection (wine red) or infection weather before germination readiness (grey)
+        dot_data = df[df["infektion"] | df["before_ready"]].copy()
+        dot_data["kind"] = dot_data["infektion"].map({True: "Infection", False: "not yet ready to germinate"})
+        dots = alt.Chart(dot_data).mark_circle(size=120, opacity=1).encode(
+            x=x_axis, y=alt.value(12),
+            color=alt.Color("kind:N", scale=alt.Scale(domain=["Infection", "not yet ready to germinate"],
+                                                      range=[WINE_RED, GREY_DOT]), legend=None),
             tooltip=[alt.Tooltip("datum:T", title="Date", format="%d.%m.%Y"),
-                     alt.Tooltip("art:N", title="Type"), alt.Tooltip("quelle:N", title="Source")])
+                     alt.Tooltip("kind:N", title="Type"), alt.Tooltip("quelle:N", title="Source")])
 
-        flaechen = [prognose_flaeche(df, heute)]
-        if luecke:
-            flaechen.append(geschaetzt_flaeche(df, letzter_messtag, heute))
-        diagramm = alt.layer(*flaechen, regen, temperatur, heute_linie(heute), punkte
-                             ).resolve_scale(y="independent").properties(height=280)
-        st.altair_chart(diagramm, width="stretch")
+        areas = [forecast_area(df, today)]
+        if gap:
+            areas.append(estimated_area(df, last_measured_day, today))
+        chart = alt.layer(*areas, rain, temperature, today_line(today), dots
+                          ).resolve_scale(y="independent").properties(height=280)
+        st.altair_chart(chart, width="stretch")
 
-        # Beschriftung: Bis wann gibt es wirklich Messungen von Agrometeo?
-        if keine_messung:
-            quelle_text = ("No Agrometeo measurements in this period: all values come from Open-Meteo "
+        # Caption: until when are there really measurements from Agrometeo?
+        if no_measurement:
+            source_text = ("No Agrometeo measurements in this period: all values come from Open-Meteo "
                            "(estimated up to today, then forecast). ")
-        elif luecke:
-            quelle_text = (f"Measured by Agrometeo up to {letzter_messtag:%d.%m.%Y} (last day with Agrometeo data). "
-                           f"From {letzter_messtag + pd.Timedelta(days=1):%d.%m.} to today the values come from "
+        elif gap:
+            source_text = (f"Measured by Agrometeo up to {last_measured_day:%d.%m.%Y} (last day with Agrometeo data). "
+                           f"From {last_measured_day + pd.Timedelta(days=1):%d.%m.} to today the values come from "
                            "Open-Meteo (estimated), after today it is the forecast from Open-Meteo. ")
         else:
-            quelle_text = "Measured by Agrometeo up to today, then forecast from Open-Meteo. "
-        st.caption(quelle_text
+            source_text = "Measured by Agrometeo up to today, then forecast from Open-Meteo. "
+        st.caption(source_text
                    + "Infections on days without Agrometeo data are predicted by the model (as in the calendar). "
                    "Zoom: mouse wheel in the chart, pan: drag, reset: double-click.")
 
 
-def zeige_gradstunden_diagramm(df, heute):
-    """Diagramm 2: Gradstunden bei Blattnässe, daraus entstehen die Infektionen."""
-    gemessen = df[df["quelle"] == "measured"].copy()
+def show_degree_hours_chart(df, today):
+    """Chart 2: degree hours with leaf wetness, from which the infections arise."""
+    measured = df[df["quelle"] == "measured"].copy()
     with st.container(border=True):
         st.subheader("Infections: When was the leaf wet and warm for long enough?")
         st.caption(f"Degree hours = temperature of all hours with a wet leaf added up. "
                    f"From {g.GRADSTUNDEN_INFEKTION} degree hours there is an infection, "
                    f"but only once the spores are ready to germinate. Measured by Agrometeo.")
-        if gemessen.empty:
+        if measured.empty:
             st.info("There are no measured values from Agrometeo for this period.")
             return
-        legende([(symbol_kasten(WEINROT), "Infection"),
-                 (symbol_kasten("#C9A3B0"), "no infection"),
-                 (symbol_linie(WEINROT), f"Threshold {g.GRADSTUNDEN_INFEKTION} degree hours")])
+        legend([(symbol_box(WINE_RED), "Infection"),
+                (symbol_box("#C9A3B0"), "no infection"),
+                (symbol_line(WINE_RED), f"Threshold {g.GRADSTUNDEN_INFEKTION} degree hours")])
 
-        gemessen["ergebnis"] = gemessen["infektion"].map({True: "Infection", False: "no infection"})
-        balken = alt.Chart(gemessen).mark_bar().encode(
+        measured["outcome"] = measured["infektion"].map({True: "Infection", False: "no infection"})
+        bars = alt.Chart(measured).mark_bar().encode(
             x=alt.X("datum:T", title=None, axis=alt.Axis(format="%d.%m."),
                     scale=alt.Scale(domain=[df["datum"].min(), df["datum"].max()])),
             y=alt.Y("gradstunden_bn:Q", title="Degree hours with leaf wetness"),
-            color=alt.Color("ergebnis:N", scale=alt.Scale(domain=["Infection", "no infection"],
-                                                          range=[WEINROT, "#C9A3B0"]), legend=None),
+            color=alt.Color("outcome:N", scale=alt.Scale(domain=["Infection", "no infection"],
+                                                         range=[WINE_RED, "#C9A3B0"]), legend=None),
             tooltip=[alt.Tooltip("datum:T", title="Date", format="%d.%m.%Y"),
                      alt.Tooltip("blattnaesse_std:Q", title="Leaf wet (hours)", format=".1f"),
                      alt.Tooltip("gradstunden_bn:Q", title="Degree hours", format=".0f"),
                      alt.Tooltip("blattzahl:Q", title="Leaves per shoot", format=".0f"),
-                     alt.Tooltip("ergebnis:N", title="Result")])
-        grenze = alt.Chart(pd.DataFrame({"y": [g.GRADSTUNDEN_INFEKTION]})).mark_rule(
-            color=WEINROT, strokeDash=[4, 4]).encode(y="y:Q")
-        diagramm = alt.layer(balken.add_params(zoom_waagrecht()), grenze, heute_linie(heute)).properties(height=250)
-        st.altair_chart(diagramm, width="stretch")
+                     alt.Tooltip("outcome:N", title="Result")])
+        threshold = alt.Chart(pd.DataFrame({"y": [g.GRADSTUNDEN_INFEKTION]})).mark_rule(
+            color=WINE_RED, strokeDash=[4, 4]).encode(y="y:Q")
+        chart = alt.layer(bars.add_params(zoom_horizontal()), threshold, today_line(today)).properties(height=250)
+        st.altair_chart(chart, width="stretch")
         st.caption("Not every day above the threshold is an infection: Agrometeo also checks whether the vine "
                    "already has enough leaves that the fungus can attack (e.g. at the end of April often only 2 small leaves).")
 
 
-def zeige_keimbereitschaft(df, heute, keimbereit):
-    """Infobanner: Ist die Temperatursumme von 140 erreicht (Sporen keimbereit, Spritzsaison beginnt)?"""
-    # Temperatursumme am heutigen Tag (seit 1.1., nur der Teil über 8 °C)
-    bis_heute = df[df["datum"] <= heute]
-    summe = bis_heute["temperatursumme"].iloc[-1] if len(bis_heute) > 0 else 0
+def show_germination_readiness(df, today, germination_ready):
+    """Info banner: has the temperature sum of 140 been reached (spores ready to germinate, spray season begins)?"""
+    # Temperature sum on today's date (since 1 January, only the part above 8 °C)
+    until_today = df[df["datum"] <= today]
+    total = until_today["temperatursumme"].iloc[-1] if len(until_today) > 0 else 0
 
-    if keimbereit is not None and keimbereit <= heute:
-        st.success(f"The temperature sum of {g.KEIMBEREIT_AB} was reached on {keimbereit:%d.%m.%Y}: "
+    if germination_ready is not None and germination_ready <= today:
+        st.success(f"The temperature sum of {g.KEIMBEREIT_AB} was reached on {germination_ready:%d.%m.%Y}: "
                    "The spores are ready to germinate, the spray season has begun.",
                    icon=":material/check_circle:")
     else:
-        st.info(f"The spores are not yet ready to germinate: temperature sum {summe:.0f} of {g.KEIMBEREIT_AB}. "
+        st.info(f"The spores are not yet ready to germinate: temperature sum {total:.0f} of {g.KEIMBEREIT_AB}. "
                 "The spray season only begins after that.", icon=":material/info:")
 
 
-def hauptseite():
-    """Baut die komplette Wetter-Seite auf."""
-    heute = pd.Timestamp(g.heute())   # Datum aus der Seitenleiste
-    zeige_titel(heute.year)
+def main_page():
+    """Builds the complete Weather page."""
+    today = pd.Timestamp(g.heute())   # date from the sidebar
+    show_title(today.year)
 
-    zeitraum = st.radio(
+    period = st.radio(
         "Period",
         ["Since 1 Jan", "3 weeks + forecast"],
         index=1,
@@ -208,33 +208,33 @@ def hauptseite():
 
     try:
         with st.spinner("Loading weather data..."):
-            df_gesamt = g.wetter_seit_neujahr(heute.date())
+            df_all = g.wetter_seit_neujahr(today.date())
     except Exception as e:
         st.error(f"Error loading the weather data: {e}")
         return
 
-    keimbereit = g.keimbereitschaft(df_gesamt)
-    # Grauer Punkt: Gradstunden für eine Infektion erreicht, aber die Sporen sind noch nicht keimbereit
-    df_gesamt["vor_keimbereit"] = ((df_gesamt["gradstunden_bn"].fillna(0) >= g.GRADSTUNDEN_INFEKTION)
-                                   & ~df_gesamt["keimbereit"])
+    germination_ready = g.keimbereitschaft(df_all)
+    # Grey dot: degree hours for an infection reached, but the spores are not yet ready to germinate
+    df_all["before_ready"] = ((df_all["gradstunden_bn"].fillna(0) >= g.GRADSTUNDEN_INFEKTION)
+                              & ~df_all["keimbereit"])
 
-    if zeitraum == "3 weeks + forecast":
-        df_anzeige = df_gesamt[df_gesamt["datum"] >= heute - pd.Timedelta(days=21)]
+    if period == "3 weeks + forecast":
+        df_shown = df_all[df_all["datum"] >= today - pd.Timedelta(days=21)]
     else:
-        df_anzeige = df_gesamt
+        df_shown = df_all
 
-    # Letzter Tag mit Messungen von Agrometeo (NaT, wenn es keine gibt)
-    letzter_messtag = df_gesamt.loc[df_gesamt["quelle"] == "measured", "datum"].max()
+    # Last day with measurements from Agrometeo (NaT if there are none)
+    last_measured_day = df_all.loc[df_all["quelle"] == "measured", "datum"].max()
 
-    zeige_kombi_diagramm(df_anzeige, heute, letzter_messtag)
-    zeige_gradstunden_diagramm(df_anzeige, heute)
-    zeige_keimbereitschaft(df_gesamt, heute, keimbereit)
+    show_combo_chart(df_shown, today, last_measured_day)
+    show_degree_hours_chart(df_shown, today)
+    show_germination_readiness(df_all, today, germination_ready)
 
     with st.expander("Show raw data & calculations"):
-        spalten = ["datum", "quelle", "temp_mittel", "niederschlag_mm", "blattnaesse_std",
+        columns = ["datum", "quelle", "temp_mittel", "niederschlag_mm", "blattnaesse_std",
                    "gradstunden_bn", "temperatursumme", "keimbereit", "infektion"]
-        st.dataframe(df_anzeige[[s for s in spalten if s in df_anzeige]], width="stretch", hide_index=True)
+        st.dataframe(df_shown[[c for c in columns if c in df_shown]], width="stretch", hide_index=True)
         st.caption("Source: Agrometeo (measured) and Open-Meteo (estimated and forecast) · Zizers station")
 
 
-hauptseite()
+main_page()
