@@ -1,5 +1,5 @@
 # The Calendar page is coded here.
-"""Calendar: when can I spray?
+"""Calendar - when can I spray?
 
 The page detects infections with its own machine learning model:
 the model learned from the Agrometeo data 2019 to 2025 which weather
