@@ -5,6 +5,9 @@ Since 1 January the values come measured from Agrometeo (with real leaf wetness)
 up to the last day for which there is Agrometeo data. If days are missing up to "today" (date on the left
 in the sidebar), they come from Open-Meteo (estimated). After today the forecast from
 Open-Meteo follows. For all Open-Meteo days the model (gemeinsam.py) predicts the infections.
+
+AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
+in November 2026. We checked, tested and adapted it ourselves.
 """
 
 import altair as alt

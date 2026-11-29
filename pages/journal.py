@@ -4,6 +4,9 @@
 If you come from the Dosage page ("Add to journal"), the fields are
 already filled in. You only check them and save.
 The sprayings are stored in the same database as the vineyards.
+
+AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
+in November 2026. We checked, tested and adapted it ourselves.
 """
 
 import datetime

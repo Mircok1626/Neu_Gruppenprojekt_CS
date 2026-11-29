@@ -1,7 +1,8 @@
-# Main file: all pages are put together here, so that Streamlit can build one app.
-#
-# AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
-# in November 2026. We checked, tested and adapted it ourselves.
+"""Main file: all pages are put together here, so that Streamlit can build one app.
+
+AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
+in November 2026. We checked, tested and adapted it ourselves.
+"""
 
 import datetime as dt
 

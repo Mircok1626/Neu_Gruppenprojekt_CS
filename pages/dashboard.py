@@ -4,6 +4,9 @@
 The dashboard does not calculate anything itself. All values come from gemeinsam.py
 (weather, germination readiness, infections, traffic light, model) and from the
 journal (database). That is why it shows exactly the same as Calendar, Weather and Journal.
+
+AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
+in November 2026. We checked, tested and adapted it ourselves.
 """
 
 import datetime

@@ -5,6 +5,9 @@ The area can be taken from the saved vineyards (Vineyard page)
 or, in an emergency, entered by hand.
 Source of the numbers: Agroscope Transfer No. 626, list of plant protection
 products for viticulture 2026, products against downy mildew.
+
+AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
+in November 2026. We checked, tested and adapted it ourselves.
 """
 
 import datetime
