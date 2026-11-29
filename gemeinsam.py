@@ -1,10 +1,13 @@
-"""Gemeinsame Daten und Funktionen, die mehrere Seiten brauchen (Kalender, Wetter, Dosierung, Journal).
+"""Shared data and functions that several pages need (Calendar, Weather, Dashboard, Dosage, Journal).
 
-Hier steht alles nur einmal, damit alle Seiten gleich rechnen:
-- das Datum aus der Seitenleiste («Today is»)
-- die Agrometeo-Daten (gemessen) und das Wetter von Open-Meteo (Prognose)
-- Temperatursumme und Keimbereitschaft (= Beginn der Spritzsaison)
-- das Machine-Learning-Modell, das Infektionen aus dem Wetter erkennt
+Everything is written here only once, so that all pages calculate the same way:
+- the date from the sidebar ("Today is")
+- the Agrometeo data (measured) and the weather from Open-Meteo (forecast)
+- temperature sum and germination readiness (= start of the spray season)
+- the machine learning model that detects infections from the weather
+
+AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
+in November 2026. We checked, tested and adapted it ourselves.
 """
 
 import datetime as dt
@@ -15,46 +18,46 @@ import requests
 import streamlit as st
 from sklearn.ensemble import RandomForestClassifier
 
-# Station Zizers
+# Zizers station
 ZIZERS_LAT = 46.94
 ZIZERS_LON = 9.56
 
-# Ab dieser Temperatursumme (seit 1.1., nur der Teil über 8 °C) sind die Sporen keimbereit
+# From this temperature sum (since 1 January, only the part above 8 °C) the spores are ready to germinate
 KEIMBEREIT_AB = 140
 
-# Ende der Spritzsaison: Weichwerden der Trauben. PLATZHALTER, mit dem Winzer bestätigen.
-SAISON_ENDE = (8, 31)    # 31. August
+# End of the spray season: softening of the grapes. PLACEHOLDER, confirm with the winegrower.
+SAISON_ENDE = (8, 31)    # 31 August
 
-# Ab so vielen Gradstunden bei Blattnässe gibt es eine Infektion (Fachlogik, Agrometeo)
+# From this many degree hours with leaf wetness there is an infection (domain logic, Agrometeo)
 GRADSTUNDEN_INFEKTION = 70
 
-# Machine Learning: Wettermerkmale, Lern- und Testjahre, Warnschwelle
+# Machine learning: weather features, training and test years, warning threshold
 MERKMALE = ["temp_min", "temp_mittel", "temp_max", "niederschlag_mm", "regen_vortag", "tag_im_jahr"]
 LERNJAHRE = [2019, 2020, 2021, 2022, 2023, 2024, 2025]
 TESTJAHR = 2026
-# Das Modell besteht aus 300 Bäumen, die abstimmen. Sagen mindestens 25 % davon
-# «Infektion», gilt der Tag als Infektion. Gewählt mit 2025 (Modell aus 2019 bis 2024).
+# The model consists of 300 trees that vote. If at least 25 % of them say
+# "infection", the day counts as an infection. Chosen with 2025 (model trained on 2019 to 2024).
 WARNSCHWELLE = 0.25
 
 
 # ---------------------------------------------------------------------------
-# Datum aus der Seitenleiste
+# Date from the sidebar
 # ---------------------------------------------------------------------------
 def heute():
-    """Das Datum, das links in der Seitenleiste gewählt ist (Standard: heute)."""
+    """The date selected in the sidebar on the left (default: today)."""
     return st.session_state.get("heute", dt.date.today())
 
 
 # ---------------------------------------------------------------------------
-# Agrometeo (gemessen)
+# Agrometeo (measured)
 # ---------------------------------------------------------------------------
 def ergaenze_merkmale(df):
-    """Ergänzt zwei Merkmale, die das Modell braucht.
+    """Adds two features that the model needs.
 
-    regen_vortag: Regen am Tag davor (nasser Boden und nasse Blätter wirken nach)
-    tag_im_jahr:  1 bis 365, damit das Modell die Jahreszeit kennt
+    regen_vortag: rain on the day before (wet soil and wet leaves have an after-effect)
+    tag_im_jahr:  1 to 365, so that the model knows the time of year
     """
-    df["niederschlag_mm"] = df["niederschlag_mm"].fillna(0)   # leeres Feld heisst: kein Regen
+    df["niederschlag_mm"] = df["niederschlag_mm"].fillna(0)   # empty field means: no rain
     df["regen_vortag"] = df["niederschlag_mm"].shift(1).fillna(0)
     df["tag_im_jahr"] = df["datum"].dt.dayofyear
     return df
@@ -62,33 +65,33 @@ def ergaenze_merkmale(df):
 
 @st.cache_data
 def lade_agrometeo(jahr):
-    """Liest die Agrometeo-Tabelle eines Jahres (nur gemessene Tage, keine Prognose)."""
+    """Reads the Agrometeo table of one year (only measured days, no forecast)."""
     df = pd.read_csv(f"daten/zizers_{jahr}.csv")
     df = df[df["aus_wettervorhersage"] == 0].copy()
     df["datum"] = pd.to_datetime(df["datum"])
     df = ergaenze_merkmale(df)
     df = df.dropna(subset=["temp_min", "temp_mittel", "temp_max"])
-    # Die richtige Antwort, die das Modell lernen soll: 1 = Infektion, 0 = keine
+    # The correct answer the model should learn: 1 = infection, 0 = none
     df["infektion"] = (df["infektion_staerke"] > 0).astype(int)
-    # Dauer der Inkubation in Tagen. errors="coerce": ungültige Einträge (z. B. "79%") werden leer
+    # Length of the incubation in days. errors="coerce": invalid entries (e.g. "79%") become empty
     ende = pd.to_datetime(df["inkubation_aktuell"] + str(jahr), format="%d.%m.%Y", errors="coerce")
     df["dauer"] = (ende - df["datum"]).dt.days
     return df
 
 
 # ---------------------------------------------------------------------------
-# Open-Meteo (Prognose)
+# Open-Meteo (forecast)
 # ---------------------------------------------------------------------------
 def open_meteo_url(bis):
-    """Vergangenheit und Prognose liegen bei Open-Meteo unter verschiedenen Adressen."""
+    """Past weather and forecast are at different addresses at Open-Meteo."""
     if bis < dt.date.today():
-        return "https://historical-forecast-api.open-meteo.com/v1/forecast"  # Vergangenheit
-    return "https://api.open-meteo.com/v1/forecast"  # Prognose
+        return "https://historical-forecast-api.open-meteo.com/v1/forecast"  # past
+    return "https://api.open-meteo.com/v1/forecast"  # forecast
 
 
 @st.cache_data(ttl=3600)
 def lade_tageswetter(von, bis):
-    """Lädt das Wetter pro Tag von Open-Meteo, mit denselben Spalten wie bei Agrometeo."""
+    """Loads the daily weather from Open-Meteo, with the same columns as Agrometeo."""
     parameter = {"latitude": ZIZERS_LAT, "longitude": ZIZERS_LON, "timezone": "Europe/Zurich",
                  "daily": "temperature_2m_min,temperature_2m_mean,temperature_2m_max,precipitation_sum",
                  "start_date": str(von), "end_date": str(bis)}
@@ -104,28 +107,28 @@ def lade_tageswetter(von, bis):
 
 
 # ---------------------------------------------------------------------------
-# Machine Learning
+# Machine learning
 # ---------------------------------------------------------------------------
-@st.cache_resource   # das Modell nur einmal trainieren, nicht bei jedem Klick
+@st.cache_resource   # train the model only once, not on every click
 def trainiere_modell():
-    """Trainiert das Modell mit den Lernjahren und prüft es mit dem Testjahr.
+    """Trains the model with the training years and tests it with the test year.
 
-    Rückgabe: das Modell, die Inkubationsdauer pro Monat und die Ergebnisse des Tests.
+    Returns: the model, the incubation length per month and the test results.
     """
-    # Alle Lernjahre untereinander in eine grosse Tabelle
+    # All training years below each other in one big table
     lernen = pd.concat([lade_agrometeo(jahr) for jahr in LERNJAHRE])
 
-    # Random Forest: 300 Entscheidungsbäume, die gemeinsam abstimmen.
-    # class_weight="balanced": Infektionstage sind seltener, zählen darum stärker.
+    # Random Forest: 300 decision trees that vote together.
+    # class_weight="balanced": infection days are rarer, so they count more.
     modell = RandomForestClassifier(n_estimators=300, min_samples_leaf=3,
                                     class_weight="balanced", random_state=0)
     modell.fit(lernen[MERKMALE], lernen["infektion"])
 
-    # Wie lange dauert die Inkubation im Schnitt? Je Monat aus den Lerndaten.
+    # How long does the incubation last on average? Per month, from the training data.
     infektionen = lernen[(lernen["infektion"] == 1) & lernen["dauer"].notna()]
     dauer_pro_monat = infektionen.groupby(infektionen["datum"].dt.month)["dauer"].mean().round().to_dict()
 
-    # Test mit dem Testjahr (nur Tage in der Spritzsaison): das Modell kennt sie nicht
+    # Test with the test year (only days in the spray season): the model has never seen them
     test = lade_agrometeo(TESTJAHR)
     test = test[in_saison(test["datum"], keimbereitschaft(test))]
     vorhersage = (modell.predict_proba(test[MERKMALE])[:, 1] >= WARNSCHWELLE).astype(int)
@@ -140,31 +143,31 @@ def trainiere_modell():
 
 
 def modell_sagt_infektion(df):
-    """Gibt für jeden Tag True (Infektion) oder False zurück, laut Modell."""
+    """Returns True (infection) or False for every day, according to the model."""
     if df.empty:
         return pd.Series([], dtype=bool)
     modell, _, _ = trainiere_modell()
-    stimmen = modell.predict_proba(df[MERKMALE])[:, 1]   # Anteil der Bäume, die «Infektion» sagen
+    stimmen = modell.predict_proba(df[MERKMALE])[:, 1]   # share of trees that say "infection"
     return pd.Series(stimmen >= WARNSCHWELLE, index=df.index)
 
 
 # ---------------------------------------------------------------------------
-# Wetter vom 1.1. bis heute + 14 Tage (für Wetter-Seite und Kalender)
+# Weather from 1 January until today + 14 days (for the Weather page and Calendar)
 # ---------------------------------------------------------------------------
 @st.cache_data(ttl=3600)
 def wetter_seit_neujahr(stichtag):
-    """Tageswerte vom 1.1. bis 14 Tage nach dem Stichtag.
+    """Daily values from 1 January until 14 days after the reference date.
 
-    Bis zum Stichtag: Agrometeo (gemessen, mit Blattnässe, Gradstunden und Infektionen).
-    Danach: Prognose von Open-Meteo. Infektionen sagt dort das Modell voraus.
-    Fehlen bei Agrometeo Tage vor dem Stichtag, kommen auch diese von Open-Meteo.
-    Spalte «quelle»: "measured" (Agrometeo), "estimated" (Open-Meteo, vor dem Stichtag)
-    oder "forecast" (Open-Meteo, nach dem Stichtag).
+    Until the reference date: Agrometeo (measured, with leaf wetness, degree hours and infections).
+    After that: forecast from Open-Meteo. There the model predicts the infections.
+    If Agrometeo is missing days before the reference date, these also come from Open-Meteo.
+    Column "quelle": "measured" (Agrometeo), "estimated" (Open-Meteo, before the reference date)
+    or "forecast" (Open-Meteo, after the reference date).
     """
     stichtag = pd.Timestamp(stichtag)
     bis = stichtag + pd.Timedelta(days=14)
 
-    # 1) Gemessene Tage von Agrometeo bis zum Stichtag
+    # 1) Measured days from Agrometeo until the reference date
     try:
         gemessen = lade_agrometeo(stichtag.year)
         gemessen = gemessen[gemessen["datum"] <= stichtag].copy()
@@ -173,7 +176,7 @@ def wetter_seit_neujahr(stichtag):
     gemessen["quelle"] = "measured"
     gemessen["infektion"] = gemessen.get("infektion", pd.Series(dtype=int)).astype(bool)
 
-    # 2) Alles danach (oder was bei Agrometeo fehlt) von Open-Meteo
+    # 2) Everything after that (or whatever Agrometeo is missing) from Open-Meteo
     if len(gemessen) > 0:
         ab = gemessen["datum"].max() + pd.Timedelta(days=1)
     else:
@@ -182,28 +185,28 @@ def wetter_seit_neujahr(stichtag):
         prognose = lade_tageswetter(ab.date(), bis.date())
     except Exception:
         prognose = pd.DataFrame(columns=["datum"])
-    # Nach dem Stichtag: Prognose. Davor (falls Agrometeo fehlt): vom Modell geschätzt
+    # After the reference date: forecast. Before it (if Agrometeo is missing): estimated by the model
     prognose["quelle"] = ["forecast" if d > stichtag else "estimated" for d in prognose["datum"]]
     prognose["infektion"] = modell_sagt_infektion(prognose) if len(prognose) > 0 else pd.Series(dtype=bool)
 
     df = pd.concat([gemessen, prognose], ignore_index=True).sort_values("datum").reset_index(drop=True)
-    # Sicherstellen, dass «datum» ein Datum bleibt (auch wenn Open-Meteo nicht erreichbar war)
+    # Make sure "datum" stays a date (even if Open-Meteo could not be reached)
     df["datum"] = pd.to_datetime(df["datum"])
-    # Spalten, die nur Agrometeo hat, sicher anlegen (bei der Prognose bleiben sie leer)
+    # Safely create the columns that only Agrometeo has (they stay empty for the forecast)
     for spalte in ["blattnaesse_std", "gradstunden_bn", "dauer", "infektion_staerke"]:
         if spalte not in df:
             df[spalte] = float("nan")
 
-    # 3) Temperatursumme seit 1.1.: jeder Tag zählt mit, so viel er über 8 °C warm ist
+    # 3) Temperature sum since 1 January: every day counts as much as it is warmer than 8 °C
     df["temperatursumme"] = (df["temp_mittel"] - 8).clip(lower=0).cumsum()
     df["keimbereit"] = df["temperatursumme"] >= KEIMBEREIT_AB
-    # Vor der Keimbereitschaft gibt es keine Infektion
+    # Before germination readiness there is no infection
     df["infektion"] = df["infektion"].astype(bool) & df["keimbereit"]
     return df
 
 
 def keimbereitschaft(df):
-    """Erster Tag, an dem die Temperatursumme 140 erreicht (None, wenn noch nicht erreicht)."""
+    """First day on which the temperature sum reaches 140 (None if not reached yet)."""
     summe = (df["temp_mittel"] - 8).clip(lower=0).cumsum()
     tage = df.loc[summe >= KEIMBEREIT_AB, "datum"]
     if len(tage) == 0:
@@ -212,31 +215,31 @@ def keimbereitschaft(df):
 
 
 def in_saison(daten, keimbereit):
-    """True für Tage in der Spritzsaison: ab Keimbereitschaft bis zum Saisonende (31.8.)."""
+    """True for days in the spray season: from germination readiness until the end of the season (31 Aug)."""
     if keimbereit is None:
         return pd.Series(False, index=daten.index)
-    zahl = daten.dt.month * 100 + daten.dt.day   # z. B. 15. Mai = 515
+    zahl = daten.dt.month * 100 + daten.dt.day   # e.g. 15 May = 515
     return (daten >= keimbereit) & (zahl <= SAISON_ENDE[0] * 100 + SAISON_ENDE[1])
 
 
 # ---------------------------------------------------------------------------
-# Spritzungen, Infektionen und Ampel (für Kalender und Dashboard)
+# Sprayings, infections and traffic light (for Calendar and Dashboard)
 # ---------------------------------------------------------------------------
-# Formel 4 aus der Fachlogik: Ein Spritzbelag schützt etwa 10 Tage (mit dem Winzer bestätigen)
+# Formula 4 from the domain logic: a spray coating protects for about 10 days (confirm with the winegrower)
 SCHUTZ_TAGE = 10
 
-# Startwerte der Ampel: (gelb ab, rot ab, Einheit), noch mit dem Winzer bestätigen
+# Start values of the traffic light: (yellow from, red from, unit), still to be confirmed with the winegrower
 STANDARD = {"Rain": (0.5, 2.0, "mm"), "Wind": (15.0, 25.0, "km/h")}
 
 
 def lade_spritzungen(stichtag):
-    """Holt alle Spritzungen aus dem Journal bis zum Stichtag (wichtig für den Demo-Modus)."""
+    """Gets all sprayings from the journal up to the reference date (important for the demo mode)."""
     try:
         con = sqlite3.connect("daten/spritzplaner.db")
         df = pd.read_sql_query("SELECT datum, mittel FROM spritzungen", con)
         con.close()
     except Exception:
-        # Gibt es die Tabelle noch nicht, ist einfach noch nichts gespritzt
+        # If the table does not exist yet, nothing has been sprayed yet
         df = pd.DataFrame(columns=["datum", "mittel"])
     df["datum"] = pd.to_datetime(df["datum"])
     df = df[df["datum"] <= pd.Timestamp(stichtag)]
@@ -244,11 +247,11 @@ def lade_spritzungen(stichtag):
 
 
 def pruefe_schutz(infektionen, spritzungen):
-    """Gibt jeder Infektion einen Status: «sprayed» oder «open».
+    """Gives every infection a status: "sprayed" or "open".
 
-    sprayed: Es wurde in den 10 Tagen vor der Infektion gespritzt (der Belag war schon da)
-             oder nach der Infektion, aber noch vor der Frist.
-    open:    Weder noch, der Winzer muss noch spritzen.
+    sprayed: there was a spraying in the 10 days before the infection (the coating was already there)
+             or after the infection, but still before the deadline.
+    open:    neither, the winegrower still has to spray.
     """
     status = []
     for _, infektion in infektionen.iterrows():
@@ -264,26 +267,26 @@ def pruefe_schutz(infektionen, spritzungen):
 
 
 def lade_infektionen(stichtag):
-    """Alle Infektionen der Spritzsaison bis 14 Tage nach dem Stichtag.
+    """All infections of the spray season until 14 days after the reference date.
 
-    Für jede Infektion: start, ende (Ende der Inkubation), frist (spritzen bis) und status.
+    For every infection: start, ende (end of incubation), frist (spray by) and status.
     """
     _, dauer_pro_monat, _ = trainiere_modell()
     tageswetter = wetter_seit_neujahr(stichtag)
     saison = in_saison(tageswetter["datum"], keimbereitschaft(tageswetter))
     infektionen = tageswetter[tageswetter["infektion"] & saison].copy()
     infektionen["start"] = infektionen["datum"]
-    # Inkubationsdauer: echte Dauer von Agrometeo, für die Prognose der gelernte Monats-Durchschnitt
+    # Incubation length: real length from Agrometeo, for the forecast the learned monthly average
     dauer = infektionen["dauer"].fillna(infektionen["datum"].dt.month.map(dauer_pro_monat)).fillna(10)
     infektionen["ende"] = infektionen["start"] + pd.to_timedelta(dauer, unit="D")
-    # Formel 3: spritzen bis = Infektion + 80 % der Inkubationsdauer
+    # Formula 3: spray by = infection + 80 % of the incubation length
     infektionen["frist"] = (infektionen["start"] + (infektionen["ende"] - infektionen["start"]) * 0.8).dt.floor("D")
     return pruefe_schutz(infektionen, lade_spritzungen(stichtag))
 
 
 @st.cache_data
 def lade_wetter(von, bis):
-    """Lädt das stündliche Wetter (Regen, Wind) für Zizers von Open-Meteo."""
+    """Loads the hourly weather (rain, wind) for Zizers from Open-Meteo."""
     parameter = {"latitude": ZIZERS_LAT, "longitude": ZIZERS_LON, "timezone": "Europe/Zurich",
                  "hourly": "precipitation,wind_speed_10m",
                  "start_date": str(von), "end_date": str(bis)}
@@ -294,13 +297,13 @@ def lade_wetter(von, bis):
 
 
 def bewerte_tag(tag, wetter, sonntag_sperren):
-    """Gibt Ampelstufe (0 grün, 1 gelb, 2 rot), beste Startzeit und Gründe für einen Tag zurück.
+    """Returns traffic light level (0 green, 1 yellow, 2 red), best start time and reasons for one day.
 
-    Die Grenzwerte kommen aus dem Kalender. Wurden sie dort nicht geändert, gelten die Startwerte.
+    The thresholds come from the Calendar. If they were not changed there, the start values apply.
     """
     stunden = wetter[wetter["time"].dt.date == tag.date()].reset_index()
 
-    # Beste Startzeit: Stunde zwischen 6 und 14 Uhr mit am wenigsten Regen in den 6 Stunden danach
+    # Best start time: hour between 6 and 14 o'clock with the least rain in the following 6 hours
     start, wenig_regen = 6, 999
     for h in range(6, 15):
         regen = stunden["precipitation"][h:h + 6].sum()
@@ -316,7 +319,7 @@ def bewerte_tag(tag, wetter, sonntag_sperren):
         gelb = st.session_state.get(name + "_gelb", STANDARD[name][0])
         rot = st.session_state.get(name + "_rot", STANDARD[name][1])
         if wert >= gelb:
-            stufe = max(stufe, 2 if wert >= rot else 1)  # der schlechteste Wert bestimmt die Farbe
+            stufe = max(stufe, 2 if wert >= rot else 1)  # the worst value decides the colour
             gruende.append(f"{name} {wert:.1f} {STANDARD[name][2]}")
     if sonntag_sperren and tag.weekday() == 6:
         stufe = 2
@@ -325,26 +328,26 @@ def bewerte_tag(tag, wetter, sonntag_sperren):
 
 
 # ---------------------------------------------------------------------------
-# Anzeige der Spritzfenster (Kalender: 14 Tage, Dashboard: 7 Tage)
+# Display of the spray windows (Calendar: 14 days, Dashboard: 7 days)
 # ---------------------------------------------------------------------------
-# Farben aus dem Konzept
+# Colours from the concept
 WEINROT = "#7B1E3A"
 GOLD = "#C9A227"
-GRAU = "#EEEEEE"                              # Tage, an denen der Belag der letzten Spritzung noch schützt
-FARBEN = ["#D9EAD3", "#FFF2CC", "#F4CCCC"]    # grün, gelb, rot
+GRAU = "#EEEEEE"                              # days on which the coating of the last spraying still protects
+FARBEN = ["#D9EAD3", "#FFF2CC", "#F4CCCC"]    # green, yellow, red
 AMPEL = ["suitable", "marginal", "not possible"]
 WOCHENTAGE = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
 def kaestchen(farbe, rand="1px solid #CCCCCC"):
-    """Kleines farbiges Quadrat für die Legende."""
+    """Small coloured square for the legend (drawn with HTML, because Streamlit has no such element)."""
     return (f"<span style='display:inline-block; width:12px; height:12px; background:{farbe}; "
             f"border:{rand}; border-radius:3px; margin:0 4px 0 14px; vertical-align:middle;'></span>")
 
 
 def zeige_spritzfenster(titel, tage, bewertung, gute, frist, offen, geschuetzt_bis, spritzungen):
-    """Zeigt Überschrift, Legende und eine Kachel pro Tag (je 7 Tage pro Reihe)."""
-    # Überschrift links, Legende rechts, beide auf derselben Zeile (display:flex)
+    """Shows heading, legend and one tile per day (7 days per row)."""
+    # Heading on the left, legend on the right, both on the same line (display:flex)
     st.markdown(
         "<div style='display:flex; justify-content:space-between; align-items:center; "
         "flex-wrap:wrap; margin-bottom:12px;'>"
@@ -357,7 +360,7 @@ def zeige_spritzfenster(titel, tage, bewertung, gute, frist, offen, geschuetzt_b
         + kaestchen("white", f"3px solid {GOLD}") + "Recommended"
         + "</span></div>", unsafe_allow_html=True)
 
-    # Für je 7 Tage eine Reihe mit 7 Spalten
+    # One row with 7 columns for every 7 days
     spalten = []
     for _ in range(0, len(tage), 7):
         spalten = spalten + st.columns(7)
@@ -373,13 +376,14 @@ def zeige_spritzfenster(titel, tage, bewertung, gute, frist, offen, geschuetzt_b
         if tag in list(spritzungen["datum"]):
             marken.append("sprayed")
 
-        # Noch geschützt und keine offene Infektion: Spritzen ist nicht nötig, also keine Ampel
+        # Still protected and no open infection: spraying is not necessary, so no traffic light
         if len(offen) == 0 and geschuetzt_bis is not None and tag <= geschuetzt_bis:
             farbe, text, gruende = GRAU, "protected<br>not needed", []
         else:
             farbe, text = FARBEN[stufe], AMPEL[stufe] + (f"<br>from {start}:00" if stufe < 2 else "")
         rahmen = f"3px solid {GOLD}" if len(gute) > 0 and tag == gute[0] else "1px solid #CCCCCC"
 
+        # The tile itself: a box drawn with HTML (background colour, border, rounded corners)
         spalte.markdown(f"""
         <div style="background-color: {farbe}; border: {rahmen}; border-radius: 10px;
                     padding: 8px; min-height: 150px; font-size: 13px; margin-bottom: 8px;">

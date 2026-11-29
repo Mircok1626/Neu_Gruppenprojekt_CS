@@ -23,7 +23,7 @@ ESTIMATED_AREA = "#E8EDF3"   # days without Agrometeo data before today (estimat
 def show_title(year):
     """Shows title and subtitle, the same as on the other pages."""
     st.title("Weather – why does the app warn?")
-    st.caption(f"Zizers Halde · Season {year}: temperature, precipitation, leaf wetness and infections at a glance.")
+    st.caption(f"Zizers station · Season {year}: temperature, precipitation, leaf wetness and infections at a glance.")
 
 
 def legend(entries):

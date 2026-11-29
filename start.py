@@ -1,25 +1,29 @@
-#Hier wird die Startseite codiert.
-"""Startseite des Spritzplaners mit Banner und Navigationskacheln."""
+# The start page is coded here.
+"""Start page of the Spray Planner with banner and navigation tiles.
+
+AI note: This code was created with the help of Claude (Anthropic, Claude Opus 5.5)
+in November 2026. We checked, tested and adapted it ourselves.
+"""
 
 import base64
 import streamlit as st
 
 
 def lade_bild(pfad):
-    """Liest ein Bild ein und wandelt es in Text (Base64) um.
+    """Reads an image and converts it into text (Base64).
 
-    HTML in Streamlit kann Bilder aus dem Projektordner nicht direkt laden.
-    Darum wird das Bild in Text umgewandelt und direkt ins HTML geschrieben.
+    HTML in Streamlit cannot load images from the project folder directly.
+    That is why the image is converted into text and written straight into the HTML.
     """
-    with open(pfad, "rb") as datei:          # "rb" = als Bild-Datei lesen
+    with open(pfad, "rb") as datei:          # "rb" = read as an image file (bytes)
         return base64.b64encode(datei.read()).decode()
 
 
 def zeige_banner():
-    """Zeigt den weinroten Willkommens-Banner mit dem Rebberg-Foto im Hintergrund.
+    """Shows the wine-red welcome banner with the vineyard photo in the background.
 
-    Über dem Foto liegt ein Farbverlauf: links kräftiges Weinrot (dort steht
-    der Text), nach rechts immer durchsichtiger, damit man das Foto sieht.
+    A colour gradient lies over the photo: strong wine red on the left (where
+    the text is), more and more transparent towards the right, so that you can see the photo.
     """
     bild = lade_bild("bilder/rebberg.jpg")
 
@@ -49,11 +53,11 @@ def zeige_banner():
 
 
 def zeige_kacheln():
-    """Zeigt sechs Kacheln, die zu den einzelnen Seiten der App führen.
+    """Shows six tiles that lead to the individual pages of the app.
 
-    Die Kacheln werden in zwei Reihen mit je drei Spalten angeordnet.
-    Jede Kachel enthält ein Icon, einen Titel, eine kurze Beschreibung
-    und einen Link zur entsprechenden Seite.
+    The tiles are arranged in two rows with three columns each.
+    Each tile contains an icon, a title, a short description
+    and a link to the matching page.
     """
     st.subheader("Where would you like to go?")
 
@@ -66,8 +70,10 @@ def zeige_kacheln():
         {"titel": "Weather", "text": "Check conditions before spraying", "icon": "cloud", "seite": "pages/wetter.py"},
     ]
 
+    # Two rows with three columns each = six places for the tiles
     spalten = st.columns(3) + st.columns(3)
 
+    # zip puts one column and one tile together at a time
     for spalte, kachel in zip(spalten, kacheln):
         with spalte:
             with st.container(border=True):

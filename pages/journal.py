@@ -132,4 +132,4 @@ else:
             st.rerun()
 
 st.divider()
-st.caption("The sprayings are stored in the database and serve as proof of ecological performance (ÖLN).")
+st.caption("The sprayings are stored in the database and help you keep the records required for the Proof of Ecological Performance (ÖLN).S")

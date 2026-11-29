@@ -61,7 +61,7 @@ else:
 # ---------------------------------------------------------------------------
 # Title
 # ---------------------------------------------------------------------------
-st.caption(f"Zizers Halde · Season {today.year}")
+st.caption(f"Zizers station · Season {today.year}")
 if len(open_ones) > 0:
     st.title("Good morning. Action is needed today.")
 else:
