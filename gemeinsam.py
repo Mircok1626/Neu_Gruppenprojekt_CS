@@ -1,7 +1,7 @@
 """Gemeinsame Daten und Funktionen, die mehrere Seiten brauchen (Kalender, Wetter, Dosierung, Journal).
 
 Hier steht alles nur einmal, damit alle Seiten gleich rechnen:
-- das Datum aus der Seitenleiste («Heute ist der»)
+- das Datum aus der Seitenleiste («Today is»)
 - die Agrometeo-Daten (gemessen) und das Wetter von Open-Meteo (Prognose)
 - Temperatursumme und Keimbereitschaft (= Beginn der Spritzsaison)
 - das Machine-Learning-Modell, das Infektionen aus dem Wetter erkennt
