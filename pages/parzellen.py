@@ -1,5 +1,5 @@
-# The Plots page is coded here.
-"""Plots: here the winegrower saves his plots.
+# The Vineyards page is coded here.
+"""Vineyards: here the winegrower saves his vineyards.
 
 The table and column names in the database (parzellen, name, sorte, flaeche_ha, station)
 stay in German, because the Dosage and Journal pages read them with these names.
@@ -15,8 +15,8 @@ STATIONS = {
     "Zizers": (46.93, 9.56),
 }
 
-st.title("Plots – which plots do I have?")
-st.caption("Your plots with area, grape variety and weather station.")
+st.title("Vineyards – which vineyards do I have?")
+st.caption("Your vineyards with area, grape variety and weather station.")
 
 # Connection to the database. If the file does not exist yet, it is created.
 # We talk to the database through "con".
@@ -33,34 +33,34 @@ con.execute("""
     )
 """)
 
-# Get all plots from the database
-plots = pd.read_sql_query("SELECT * FROM parzellen", con)
+# Get all vineyards from the database
+vineyards = pd.read_sql_query("SELECT * FROM parzellen", con)
 
 # Message after saving: it is remembered, because the page reloads afterwards.
 # st.toast shows the message for a few seconds at the bottom right.
-if st.session_state.pop("plots_saved", False):
+if st.session_state.pop("vineyards_saved", False):
     st.toast("Changes saved.", icon=":material/check_circle:")
 
 # Three key figures next to each other, each in a box with a border
 column1, column2, column3 = st.columns(3)
 with column1.container(border=True):
-    st.metric("Plots", len(plots))
+    st.metric("Vineyards", len(vineyards))
 with column2.container(border=True):
-    st.metric("Total area", f"{plots['flaeche_ha'].sum():.2f} ha")
+    st.metric("Total area", f"{vineyards['flaeche_ha'].sum():.2f} ha")
 with column3.container(border=True):
-    st.metric("Weather stations", plots["station"].nunique())
+    st.metric("Weather stations", vineyards["station"].nunique())
 
-# Show the plots as a table that can be edited directly
+# Show the vineyards as a table that can be edited directly
 st.subheader("Overview")
 
-if plots.empty:
-    st.info("There are no plots yet. Create your first one below.")
+if vineyards.empty:
+    st.info("There are no vineyards yet. Create your first one below.")
 else:
     st.caption("To change a value, click a cell, type the new value and then click «Save changes».")
     # st.data_editor shows a table in which the cells can be changed.
     # The column "id" is needed for saving, but it is not shown (None).
     edited = st.data_editor(
-        plots[["id", "name", "sorte", "flaeche_ha", "station"]],
+        vineyards[["id", "name", "sorte", "flaeche_ha", "station"]],
         hide_index=True,                                         # hide the row numbers 0, 1, 2
         column_config={                                          # nicer column titles
             "id": None,
@@ -69,15 +69,15 @@ else:
             "flaeche_ha": st.column_config.NumberColumn("Area (ha)", format="%.2f", min_value=0.01, step=0.01),
             "station": st.column_config.SelectboxColumn("Weather station", options=list(STATIONS.keys())),
         },
-        key="plots_table",
+        key="vineyards_table",
     )
 
     if st.button("Save changes"):
-        # Check: every plot needs a name and an area
+        # Check: every vineyard needs a name and an area
         name_missing = edited["name"].fillna("").str.strip().eq("").any()
         area_missing = edited["flaeche_ha"].isna().any() or (edited["flaeche_ha"] <= 0).any()
         if name_missing or area_missing:
-            st.error("Every plot needs a name and an area.")
+            st.error("Every vineyard needs a name and an area.")
         else:
             # Overwrite every row in the database with the values from the table
             for _, row in edited.iterrows():
@@ -86,20 +86,20 @@ else:
                     (row["name"], row["sorte"], float(row["flaeche_ha"]), row["station"], int(row["id"])),
                 )
             con.commit()    # really save
-            st.session_state["plots_saved"] = True
-            del st.session_state["plots_table"]   # reset the table, so that no old changes remain
+            st.session_state["vineyards_saved"] = True
+            del st.session_state["vineyards_table"]   # reset the table, so that no old changes remain
             st.rerun()      # reload the page, so that the key figures at the top are correct too
 
-# Form for a new plot
-st.subheader("New plot")
+# Form for a new vineyard
+st.subheader("New vineyard")
 
-with st.form("new_plot", border=True):
+with st.form("new_vineyard", border=True):
     left, right = st.columns(2)   # form in two columns
     name = left.text_input("Name", placeholder="e.g. Sunny Slope")
     variety = right.text_input("Variety", placeholder="e.g. Pinot Noir")
     area = left.number_input("Area (ha)", min_value=0.0, step=0.1)
     station = right.selectbox("Weather station", list(STATIONS.keys()))
-    saved = st.form_submit_button("Save plot", type="primary")
+    saved = st.form_submit_button("Save vineyard", type="primary")
 
 
 # Only if the button was clicked
@@ -112,12 +112,12 @@ if saved:
             (name, variety, area, station),
         )
         con.commit()    # really save
-        st.rerun()      # reload the page, so that the plot appears in the table
+        st.rerun()      # reload the page, so that the vineyard appears in the table
 
-# Delete a plot (collapsible, so that nothing is deleted by accident)
-if not plots.empty:
-    with st.expander("Delete plot"):
-        choice = st.selectbox("Which plot?", plots["name"])
+# Delete a vineyard (collapsible, so that nothing is deleted by accident)
+if not vineyards.empty:
+    with st.expander("Delete vineyard"):
+        choice = st.selectbox("Which vineyard?", vineyards["name"])
         if st.button("Delete"):
             con.execute("DELETE FROM parzellen WHERE name = ?", (choice,))
             con.commit()
