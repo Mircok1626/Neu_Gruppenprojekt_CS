@@ -1,6 +1,7 @@
 """Weather page: why does the app warn?
 
-Shows temperature, rain, the infection risk of the model and whether the spores are ready to germinate.
+Shows temperature, rain and the infection risk of the model.
+(Whether the spores are ready to germinate is shown on the Dashboard.)
 Since 1 January the values come measured from Agrometeo (with real leaf wetness), but only
 up to the last day for which there is Agrometeo data. If days are missing up to "today" (date on the left
 in the sidebar), they come from Open-Meteo (estimated). After today the forecast from
@@ -183,21 +184,6 @@ def show_risk_chart(df, today):
                    f"The model warns from {g.WARNSCHWELLE * 100:.0f} % (dashed line).")
 
 
-def show_germination_readiness(df, today, germination_ready):
-    """Info banner: has the temperature sum of 140 been reached (spores ready to germinate, spray season begins)?"""
-    # Temperature sum on today's date (since 1 January, only the part above 8 °C)
-    until_today = df[df["datum"] <= today]
-    total = until_today["temperatursumme"].iloc[-1] if len(until_today) > 0 else 0
-
-    if germination_ready is not None and germination_ready <= today:
-        st.success(f"The temperature sum of {g.KEIMBEREIT_AB} was reached on {germination_ready:%d.%m.%Y}: "
-                   "The spores are ready to germinate, the spray season has begun.",
-                   icon=":material/check_circle:")
-    else:
-        st.info(f"The spores are not yet ready to germinate: temperature sum {total:.0f} of {g.KEIMBEREIT_AB}. "
-                "The spray season only begins after that.", icon=":material/info:")
-
-
 def main_page():
     """Builds the complete Weather page."""
     today = pd.Timestamp(g.heute())   # date from the sidebar
@@ -218,7 +204,6 @@ def main_page():
         st.error(f"Error loading the weather data: {e}")
         return
 
-    germination_ready = g.keimbereitschaft(df_all)
     # Grey dot: degree hours for an infection reached, but the spores are not yet ready to germinate
     df_all["before_ready"] = ((df_all["gradstunden_bn"].fillna(0) >= g.GRADSTUNDEN_INFEKTION)
                               & ~df_all["keimbereit"])
@@ -233,7 +218,6 @@ def main_page():
 
     show_combo_chart(df_shown, today, last_measured_day)
     show_risk_chart(df_all, today)
-    show_germination_readiness(df_all, today, germination_ready)
 
     with st.expander("Show raw data & calculations"):
         columns = ["datum", "quelle", "temp_mittel", "niederschlag_mm", "blattnaesse_std",
