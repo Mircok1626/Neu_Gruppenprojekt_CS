@@ -1,4 +1,3 @@
-This ist the descripiton of Group number 8
 #🍇 Spray Planner
 
 Spray Planner helps winegrowers plan their sprays against downy mildew. Each morning it tells the winegrower whether spraying is needed, by when, on which day and how much product to use.
