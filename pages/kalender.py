@@ -168,7 +168,10 @@ with incubation_area:
         st.write("No ongoing incubations in these 14 days.")
     else:
         # Name of the bar, e.g. "06.08. · open" or "20.07. · sprayed (forecast)"
-        ongoing["label"] = (ongoing["start"].dt.strftime("%d.%m.") + " · " + ongoing["status"]
+        # Open, but the deadline is already over: say so clearly (spraying came too late)
+        status_text = ongoing["status"].where(~((ongoing["status"] == "open") & (ongoing["frist"] < days[0])),
+                                              "deadline missed")
+        ongoing["label"] = (ongoing["start"].dt.strftime("%d.%m.") + " · " + status_text
                             + ongoing["quelle"].map({"measured": "", "estimated": " (estimated)", "forecast": " (forecast)"}))
         # Colour: measured open = wine red, measured sprayed = green,
         # estimated (forecast) = the same colours, but lighter
@@ -178,9 +181,11 @@ with incubation_area:
         ongoing.loc[forecast_row & (ongoing["status"] == "sprayed"), "kind"] = "sprayed (forecast)"
         ongoing["deadline_text"] = "spray by " + ongoing["frist"].dt.strftime("%d.%m.")
 
-        x_axis = alt.X("start:T", title=None, scale=alt.Scale(domain=[days[0], days[-1] + pd.Timedelta(days=1)]),
+        x_axis = alt.X("start:T", title=None, scale=alt.Scale(domain=[min(days[0], ongoing["start"].min()), days[-1] + pd.Timedelta(days=1)]),
                        axis=alt.Axis(format="%d.%m.", tickCount=14, grid=True))
-        y_axis = alt.Y("label:N", title=None, sort=alt.SortField("start"))  # sorted by date
+        # labelLimit=0: show the whole name, do not cut it off with "..."
+        y_axis = alt.Y("label:N", title=None, sort=alt.SortField("start"),
+                       axis=alt.Axis(labelLimit=0, labelFontSize=13))  # sorted by date
         colours = alt.Scale(domain=["open", "sprayed", "open (forecast)", "sprayed (forecast)"],
                             range=[WINE_RED, "#6AA84F", "#D9A5B3", "#C5E0B4"])
         # What appears when hovering with the mouse (without "kind", with nice titles)
@@ -201,10 +206,12 @@ with incubation_area:
         # White text on the dark red bar, otherwise dark text (easier to read)
         labels = alt.Chart(ongoing).mark_text(align="left", dx=6, fontWeight="bold", clip=True).encode(
             x="frist:T", y=y_axis, text="deadline_text:N",
-            color=alt.condition(alt.datum.kind == "open", alt.value("white"), alt.value("#5C4A12")),
+            color=alt.value("black"),   # black on all bars, easy to read
             tooltip=deadline_info)
 
-        chart = (bars + ticks + labels).properties(height=40 * len(ongoing) + 20)
+        # Dashed line at today, so you can see which deadlines are already over
+        today_rule = alt.Chart(pd.DataFrame({"t": [days[0]]})).mark_rule(color="#333333", strokeDash=[4, 4]).encode(x="t:T")
+        chart = (bars + ticks + labels + today_rule).properties(height=48 * len(ongoing) + 30)
         st.altair_chart(chart, width="stretch")
         st.caption("Bar: from the day of infection to the end of incubation. "
                    "Gold line: spraying must be done by then.")
