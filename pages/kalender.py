@@ -102,7 +102,8 @@ else:
     protected_until = None
 
 # Rate every day
-ratings = [g.bewerte_tag(day, weather, block_sundays) for day in days]
+# Rain = the same daily values as on the Weather page (see gemeinsam.py)
+ratings = g.bewerte_tage(days, weather, block_sundays)
 
 with traffic_light_area:
     # Show the last spraying from the journal

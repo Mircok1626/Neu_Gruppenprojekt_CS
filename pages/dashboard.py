@@ -40,7 +40,8 @@ try:
 except Exception:
     st.error("The weather from Open-Meteo could not be loaded.")
     st.stop()
-ratings = [g.bewerte_tag(day, weather, True) for day in days]
+# Rain = the same daily values as on the Weather page (see gemeinsam.py)
+ratings = g.bewerte_tage(days, weather, True)
 
 # Open infections: already happened, deadline not over yet, not yet sprayed
 current = infections[(infections["start"] <= today_ts) & (infections["frist"] >= today_ts)]

@@ -82,20 +82,41 @@ def lade_agrometeo(jahr):
 # ---------------------------------------------------------------------------
 # Open-Meteo (forecast)
 # ---------------------------------------------------------------------------
-def open_meteo_url(bis):
-    """Past weather and forecast are at different addresses at Open-Meteo."""
-    if bis < dt.date.today():
-        return "https://historical-forecast-api.open-meteo.com/v1/forecast"  # past
-    return "https://api.open-meteo.com/v1/forecast"  # forecast
+ARCHIV_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"   # past (since about 2022)
+PROGNOSE_URL = "https://api.open-meteo.com/v1/forecast"                    # forecast (only ~90 days back)
+
+
+def hole_open_meteo(art, variablen, von, bis):
+    """Gets "daily" or "hourly" values from Open-Meteo, from von to bis (both dates).
+
+    The forecast address only knows about the last 90 days. That is why the part
+    before today is always fetched from the archive and the rest from the forecast,
+    and then both parts are put together.
+    """
+    von, bis = pd.Timestamp(von).date(), pd.Timestamp(bis).date()
+    heute_echt = dt.date.today()
+    stuecke = []
+    if von < heute_echt:                                   # past part -> archive
+        stuecke.append((ARCHIV_URL, von, min(bis, heute_echt - dt.timedelta(days=1))))
+    if bis >= heute_echt:                                  # today and future -> forecast
+        stuecke.append((PROGNOSE_URL, max(von, heute_echt), bis))
+
+    teile = []
+    for url, start, ende in stuecke:
+        parameter = {"latitude": ZIZERS_LAT, "longitude": ZIZERS_LON, "timezone": "Europe/Zurich",
+                     art: variablen, "start_date": str(start), "end_date": str(ende)}
+        antwort = requests.get(url, params=parameter, timeout=10).json()
+        if art not in antwort:   # Open-Meteo sends an error message instead of data
+            raise ValueError(f"Open-Meteo: {antwort.get('reason', antwort)}")
+        teile.append(pd.DataFrame(antwort[art]))
+    return pd.concat(teile, ignore_index=True)
 
 
 @st.cache_data(ttl=3600)
 def lade_tageswetter(von, bis):
     """Loads the daily weather from Open-Meteo, with the same columns as Agrometeo."""
-    parameter = {"latitude": ZIZERS_LAT, "longitude": ZIZERS_LON, "timezone": "Europe/Zurich",
-                 "daily": "temperature_2m_min,temperature_2m_mean,temperature_2m_max,precipitation_sum",
-                 "start_date": str(von), "end_date": str(bis)}
-    daten = requests.get(open_meteo_url(bis), params=parameter, timeout=10).json()["daily"]
+    daten = hole_open_meteo("daily", "temperature_2m_min,temperature_2m_mean,temperature_2m_max,precipitation_sum",
+                            von, bis)
     df = pd.DataFrame({
         "datum": pd.to_datetime(daten["time"]),
         "temp_min": daten["temperature_2m_min"],
@@ -287,60 +308,62 @@ def lade_infektionen(stichtag):
 @st.cache_data(ttl=3600)   # reload every hour, otherwise the forecast never gets updated
 def lade_wetter(von, bis):
     """Loads the hourly weather (rain, wind) for Zizers from Open-Meteo."""
-    parameter = {"latitude": ZIZERS_LAT, "longitude": ZIZERS_LON, "timezone": "Europe/Zurich",
-                 "hourly": "precipitation,wind_speed_10m",
-                 "start_date": str(von), "end_date": str(bis)}
-    daten = requests.get(open_meteo_url(bis), params=parameter, timeout=10).json()["hourly"]
-    wetter = pd.DataFrame(daten)
+    wetter = hole_open_meteo("hourly", "precipitation,wind_speed_10m", von, bis)
     wetter["time"] = pd.to_datetime(wetter["time"])
     return wetter
 
 
-def bewerte_tag(tag, wetter, sonntag_sperren):
+def bewerte_tag(tag, wetter, sonntag_sperren, tagesregen):
     """Returns traffic light level (0 green, 1 yellow, 2 red), best start time and reasons for one day.
 
+    Rain: the daily rain from wetter_seit_neujahr(), i.e. EXACTLY the same value as the
+          rain bar on the Weather page (Agrometeo measured until today, then Open-Meteo).
+    Wind and best start time: hourly values from Open-Meteo (Agrometeo has no hours and no future).
     The thresholds come from the Calendar. If they were not changed there, the start values apply.
     """
     stunden = wetter[wetter["time"].dt.date == tag.date()]
+    stufe, start, gruende = 0, 6, []
 
-    # No weather data for this day: do NOT show green, but say so
-    if stunden.empty or stunden["precipitation"].isna().all():
-        return 1, 6, ["no weather data"]
+    if stunden.empty:
+        stufe = 1
+        gruende.append("no hourly weather")
+    else:
+        # Values per clock hour 0..23 (also correct on the days of the time change)
+        stunde = stunden["time"].dt.hour
+        regen_h = stunden.groupby(stunde)["precipitation"].sum().reindex(range(24), fill_value=0)
+        wind_h = stunden.groupby(stunde)["wind_speed_10m"].max().reindex(range(24))
 
-    # Values per clock hour 0..23 (also correct on the days of the time change, 23 or 25 hours)
-    stunde = stunden["time"].dt.hour
-    regen_h = stunden.groupby(stunde)["precipitation"].sum().reindex(range(24), fill_value=0)
-    wind_h = stunden.groupby(stunde)["wind_speed_10m"].max().reindex(range(24))
+        # Best start time: hour between 6 and 14 o'clock with the least rain in the following 6 hours
+        wenig_regen = 999
+        for h in range(6, 15):
+            regen = regen_h.loc[h:h + 5].sum()      # hours h, h+1, ..., h+5
+            if regen < wenig_regen:
+                start, wenig_regen = h, regen
+        wind = wind_h.loc[start:start + 5].max()
+        if pd.notna(wind) and wind >= st.session_state.get("Wind_gelb", STANDARD["Wind"][0]):
+            stufe = 2 if wind >= st.session_state.get("Wind_rot", STANDARD["Wind"][1]) else 1
+            gruende.append(f"Wind {wind:.1f} km/h")
 
-    # Best start time: hour between 6 and 14 o'clock with the least rain in the following 6 hours
-    start, wenig_regen = 6, 999
-    for h in range(6, 15):
-        regen = regen_h.loc[h:h + 5].sum()      # .loc with hours: h, h+1, ..., h+5 (6 hours)
-        if regen < wenig_regen:
-            start, wenig_regen = h, regen
-
-    werte = {"Rain": regen_h.loc[start:start + 5].sum(),
-             "Wind": wind_h.loc[start:start + 5].max()}
-
-    stufe, gruende = 0, []
-    for name, wert in werte.items():
-        gelb = st.session_state.get(name + "_gelb", STANDARD[name][0])
-        rot = st.session_state.get(name + "_rot", STANDARD[name][1])
-        if wert >= gelb:
-            stufe = max(stufe, 2 if wert >= rot else 1)  # the worst value decides the colour
-            gruende.append(f"{name} {wert:.1f} {STANDARD[name][2]}")
-
-    # Rain during the whole working day (6 to 20 o'clock). Before, only the driest 6 hours counted,
-    # so a day with a heavy shower in the afternoon was still green. Now such a day is at least yellow.
-    # (Whether it should be red: decide with the winegrower.)
-    tagesregen = regen_h.loc[6:19].sum()
-    if tagesregen >= st.session_state.get("Rain_rot", STANDARD["Rain"][1]):
+    # Rain: same number as on the Weather page
+    if pd.isna(tagesregen):
         stufe = max(stufe, 1)
-        gruende.append(f"Rain during the day {tagesregen:.1f} mm")
+        gruende.append("no rain data")
+    elif tagesregen >= st.session_state.get("Rain_gelb", STANDARD["Rain"][0]):
+        stufe = max(stufe, 2 if tagesregen >= st.session_state.get("Rain_rot", STANDARD["Rain"][1]) else 1)
+        gruende.append(f"Rain {tagesregen:.1f} mm")
+
     if sonntag_sperren and tag.weekday() == 6:
         stufe = 2
         gruende.append("Sunday")
     return stufe, start, gruende
+
+
+def bewerte_tage(tage, wetter, sonntag_sperren):
+    """Rates all days. The daily rain comes from the same table as on the Weather page."""
+    tageswetter = wetter_seit_neujahr(tage[0].date())
+    regen_pro_tag = dict(zip(tageswetter["datum"].dt.normalize(), tageswetter["niederschlag_mm"]))
+    return [bewerte_tag(tag, wetter, sonntag_sperren, regen_pro_tag.get(tag.normalize(), float("nan")))
+            for tag in tage]
 
 
 # ---------------------------------------------------------------------------
