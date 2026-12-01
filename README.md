@@ -5,7 +5,7 @@ Spray Planner helps winegrowers plan their sprays against downy mildew. Each mor
 
 Group project of group 8 for Fundamentals and Methods of Computer Science, University of St. Gallen (HSG), autumn 2026.
 
-Online version: [ADD STREAMLIT LINK]
+Online version: https://spray-planner.streamlit.app/
 
 
 ## The problem
