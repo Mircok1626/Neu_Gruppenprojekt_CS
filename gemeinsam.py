@@ -163,13 +163,19 @@ def trainiere_modell():
     return modell, dauer_pro_monat, ergebnis
 
 
+def modell_risiko(df):
+    """Share of the 300 trees that say "infection" (0 to 1), for every day."""
+    if df.empty:
+        return pd.Series([], dtype=float)
+    modell, _, _ = trainiere_modell()
+    return pd.Series(modell.predict_proba(df[MERKMALE])[:, 1], index=df.index)
+
+
 def modell_sagt_infektion(df):
     """Returns True (infection) or False for every day, according to the model."""
     if df.empty:
         return pd.Series([], dtype=bool)
-    modell, _, _ = trainiere_modell()
-    stimmen = modell.predict_proba(df[MERKMALE])[:, 1]   # share of trees that say "infection"
-    return pd.Series(stimmen >= WARNSCHWELLE, index=df.index)
+    return modell_risiko(df) >= WARNSCHWELLE
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +212,9 @@ def wetter_seit_neujahr(stichtag):
         prognose = lade_tageswetter(ab.date(), bis.date())
     except Exception:
         prognose = pd.DataFrame(columns=["datum"])
+    # The first Open-Meteo day: "rain on the day before" is the last measured Agrometeo day
+    if len(prognose) > 0 and len(gemessen) > 0:
+        prognose.loc[prognose.index[0], "regen_vortag"] = gemessen["niederschlag_mm"].iloc[-1]
     # After the reference date: forecast. Before it (if Agrometeo is missing): estimated by the model
     prognose["quelle"] = ["forecast" if d > stichtag else "estimated" for d in prognose["datum"]]
     prognose["infektion"] = modell_sagt_infektion(prognose) if len(prognose) > 0 else pd.Series(dtype=bool)

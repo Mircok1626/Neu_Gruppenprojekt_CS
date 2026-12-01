@@ -1,6 +1,6 @@
 """Weather page: why does the app warn?
 
-Shows temperature, rain, degree hours with leaf wetness and whether the spores are ready to germinate.
+Shows temperature, rain, the infection risk of the model and whether the spores are ready to germinate.
 Since 1 January the values come measured from Agrometeo (with real leaf wetness), but only
 up to the last day for which there is Agrometeo data. If days are missing up to "today" (date on the left
 in the sidebar), they come from Open-Meteo (estimated). After today the forecast from
@@ -146,39 +146,41 @@ def show_combo_chart(df, today, last_measured_day):
                    "Zoom: mouse wheel in the chart, pan: drag, reset: double-click.")
 
 
-def show_degree_hours_chart(df, today):
-    """Chart 2: degree hours with leaf wetness, from which the infections arise."""
-    measured = df[df["quelle"] == "measured"].copy()
+def show_risk_chart(df, today):
+    """Chart 2: infection risk of the model for the next 7 days (as on the Dashboard, but bigger)."""
     with st.container(border=True):
-        st.subheader("Infections: When was the leaf wet and warm for long enough?")
-        st.caption(f"Degree hours = temperature of all hours with a wet leaf added up. "
-                   f"From {g.GRADSTUNDEN_INFEKTION} degree hours there is an infection, "
-                   f"but only once the spores are ready to germinate. Measured by Agrometeo.")
-        if measured.empty:
-            st.info("There are no measured values from Agrometeo for this period.")
+        st.subheader("Infection risk (model)")
+        st.caption("Random Forest based on the weather forecast: share of the 300 trees that say \"infection\".")
+        upcoming = df[df["datum"] >= today].head(7).copy()
+        if upcoming.empty:
+            st.info("No weather data for the next days.")
             return
-        legend([(symbol_box(WINE_RED), "Infection"),
-                (symbol_box("#C9A3B0"), "no infection"),
-                (symbol_line(WINE_RED), f"Threshold {g.GRADSTUNDEN_INFEKTION} degree hours")])
+        upcoming["Risk"] = g.modell_risiko(upcoming) * 100
+        # Weekday and date, e.g. "Fri 03.07."
+        upcoming["Day"] = [f"{g.WOCHENTAGE[d.weekday()]} {d:%d.%m.}" for d in upcoming["datum"]]
+        upcoming["is_peak"] = upcoming["Risk"] == upcoming["Risk"].max()
 
-        measured["outcome"] = measured["infektion"].map({True: "Infection", False: "no infection"})
-        bars = alt.Chart(measured).mark_bar().encode(
-            x=alt.X("datum:T", title=None, axis=alt.Axis(format="%d.%m."),
-                    scale=alt.Scale(domain=[df["datum"].min(), df["datum"].max()])),
-            y=alt.Y("gradstunden_bn:Q", title="Degree hours with leaf wetness"),
-            color=alt.Color("outcome:N", scale=alt.Scale(domain=["Infection", "no infection"],
-                                                         range=[WINE_RED, "#C9A3B0"]), legend=None),
+        # Bars: the day with the highest risk is dark, the others are light
+        bars = alt.Chart(upcoming).mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6).encode(
+            x=alt.X("Day:N", sort=None, title=None, axis=alt.Axis(labelAngle=0, labelFontSize=14)),
+            y=alt.Y("Risk:Q", title="Risk (%)", scale=alt.Scale(domain=[0, 110]),
+                    axis=alt.Axis(values=[0, 25, 50, 75, 100])),
+            color=alt.condition(alt.datum.is_peak, alt.value(WINE_RED), alt.value("#D9A5B3")),
             tooltip=[alt.Tooltip("datum:T", title="Date", format="%d.%m.%Y"),
-                     alt.Tooltip("blattnaesse_std:Q", title="Leaf wet (hours)", format=".1f"),
-                     alt.Tooltip("gradstunden_bn:Q", title="Degree hours", format=".0f"),
-                     alt.Tooltip("blattzahl:Q", title="Leaves per shoot", format=".0f"),
-                     alt.Tooltip("outcome:N", title="Result")])
-        threshold = alt.Chart(pd.DataFrame({"y": [g.GRADSTUNDEN_INFEKTION]})).mark_rule(
+                     alt.Tooltip("Risk:Q", title="Risk %", format=".0f"),
+                     alt.Tooltip("niederschlag_mm:Q", title="Rain mm", format=".1f"),
+                     alt.Tooltip("temp_mittel:Q", title="Daily mean °C", format=".1f")])
+        # Number above each bar
+        labels = alt.Chart(upcoming).mark_text(dy=-12, fontWeight="bold", fontSize=16, color=WINE_RED).encode(
+            x=alt.X("Day:N", sort=None), y="Risk:Q", text=alt.Text("Risk:Q", format=".0f"))
+        # Dashed line at the warning threshold (25 %)
+        threshold = alt.Chart(pd.DataFrame({"y": [g.WARNSCHWELLE * 100]})).mark_rule(
             color=WINE_RED, strokeDash=[4, 4]).encode(y="y:Q")
-        chart = alt.layer(bars.add_params(zoom_horizontal()), threshold, today_line(today)).properties(height=250)
-        st.altair_chart(chart, width="stretch")
-        st.caption("Not every day above the threshold is an infection: Agrometeo also checks whether the vine "
-                   "already has enough leaves that the fungus can attack (e.g. at the end of April often only 2 small leaves).")
+        st.altair_chart((bars + labels + threshold).properties(height=380), width="stretch")
+
+        peak = upcoming[upcoming["is_peak"]].iloc[0]
+        st.caption(f"Highest risk on {peak['Day']} ({peak['Risk']:.0f} %). "
+                   f"The model warns from {g.WARNSCHWELLE * 100:.0f} % (dashed line).")
 
 
 def show_germination_readiness(df, today, germination_ready):
@@ -230,7 +232,7 @@ def main_page():
     last_measured_day = df_all.loc[df_all["quelle"] == "measured", "datum"].max()
 
     show_combo_chart(df_shown, today, last_measured_day)
-    show_degree_hours_chart(df_shown, today)
+    show_risk_chart(df_all, today)
     show_germination_readiness(df_all, today, germination_ready)
 
     with st.expander("Show raw data & calculations"):
