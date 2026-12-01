@@ -284,7 +284,7 @@ def lade_infektionen(stichtag):
     return pruefe_schutz(infektionen, lade_spritzungen(stichtag))
 
 
-@st.cache_data
+@st.cache_data(ttl=3600)   # reload every hour, otherwise the forecast never gets updated
 def lade_wetter(von, bis):
     """Loads the hourly weather (rain, wind) for Zizers from Open-Meteo."""
     parameter = {"latitude": ZIZERS_LAT, "longitude": ZIZERS_LON, "timezone": "Europe/Zurich",
@@ -301,18 +301,26 @@ def bewerte_tag(tag, wetter, sonntag_sperren):
 
     The thresholds come from the Calendar. If they were not changed there, the start values apply.
     """
-    stunden = wetter[wetter["time"].dt.date == tag.date()].reset_index()
+    stunden = wetter[wetter["time"].dt.date == tag.date()]
+
+    # No weather data for this day: do NOT show green, but say so
+    if stunden.empty or stunden["precipitation"].isna().all():
+        return 1, 6, ["no weather data"]
+
+    # Values per clock hour 0..23 (also correct on the days of the time change, 23 or 25 hours)
+    stunde = stunden["time"].dt.hour
+    regen_h = stunden.groupby(stunde)["precipitation"].sum().reindex(range(24), fill_value=0)
+    wind_h = stunden.groupby(stunde)["wind_speed_10m"].max().reindex(range(24))
 
     # Best start time: hour between 6 and 14 o'clock with the least rain in the following 6 hours
     start, wenig_regen = 6, 999
     for h in range(6, 15):
-        regen = stunden["precipitation"][h:h + 6].sum()
+        regen = regen_h.loc[h:h + 5].sum()      # .loc with hours: h, h+1, ..., h+5 (6 hours)
         if regen < wenig_regen:
             start, wenig_regen = h, regen
 
-    fenster = stunden[start:start + 6]
-    werte = {"Rain": fenster["precipitation"].sum(),
-             "Wind": fenster["wind_speed_10m"].max()}
+    werte = {"Rain": regen_h.loc[start:start + 5].sum(),
+             "Wind": wind_h.loc[start:start + 5].max()}
 
     stufe, gruende = 0, []
     for name, wert in werte.items():
@@ -321,6 +329,14 @@ def bewerte_tag(tag, wetter, sonntag_sperren):
         if wert >= gelb:
             stufe = max(stufe, 2 if wert >= rot else 1)  # the worst value decides the colour
             gruende.append(f"{name} {wert:.1f} {STANDARD[name][2]}")
+
+    # Rain during the whole working day (6 to 20 o'clock). Before, only the driest 6 hours counted,
+    # so a day with a heavy shower in the afternoon was still green. Now such a day is at least yellow.
+    # (Whether it should be red: decide with the winegrower.)
+    tagesregen = regen_h.loc[6:19].sum()
+    if tagesregen >= st.session_state.get("Rain_rot", STANDARD["Rain"][1]):
+        stufe = max(stufe, 1)
+        gruende.append(f"Rain during the day {tagesregen:.1f} mm")
     if sonntag_sperren and tag.weekday() == 6:
         stufe = 2
         gruende.append("Sunday")
